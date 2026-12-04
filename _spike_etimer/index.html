@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>等分タイマー 試作(使い捨て)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #111; color: #eee; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  label { display: block; margin: 8px 0 2px; font-size: 14px; color: #bbb; }
+  input, select, button { font-size: 16px; padding: 10px; box-sizing: border-box; width: 100%; border-radius: 8px; border: 1px solid #555; background: #222; color: #eee; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  button { min-height: 48px; margin-top: 8px; }
+  #start { background: #1b6; color: #000; font-weight: bold; font-size: 20px; }
+  #stop { background: #c33; }
+  #clock { font-size: 64px; text-align: center; font-variant-numeric: tabular-nums; margin: 8px 0; }
+  #status { font-size: 13px; color: #9c9; min-height: 1.4em; }
+  #log { font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; background: #000; padding: 8px; border-radius: 8px; margin-top: 12px; min-height: 120px; }
+</style>
+</head>
+<body>
+<h1>等分タイマー 試作(使い捨て)</h1>
+
+<div class="row">
+  <button id="p-quick">お試し 1分/2分割/予告10秒</button>
+  <button id="p-real">本番 10分/2分割/予告30秒</button>
+</div>
+<div class="row">
+  <div><label>全体(秒)</label><input id="total" type="number" inputmode="numeric" value="60"></div>
+  <div><label>分割数</label><input id="div" type="number" inputmode="numeric" value="2"></div>
+  <div><label>予告(秒)</label><input id="pre" type="number" inputmode="numeric" value="10"></div>
+</div>
+<div class="row">
+  <div><label>口調</label><select id="tone"><option value="casual">だよ</option><option value="polite">です</option></select></div>
+  <div><label>開始・終了の音</label><select id="fx"><option value="both">声+効果音</option><option value="voice">声のみ</option><option value="fx">効果音のみ</option></select></div>
+</div>
+<label>声(端末にある日本語の声)</label>
+<select id="voice"></select>
+<div class="row">
+  <div><label>声の音量 <span id="volv">100</span>%</label><input id="vol" type="range" min="0" max="100" value="100"></div>
+  <div><label>速さ <span id="ratev">1.0</span></label><input id="rate" type="range" min="0.7" max="1.5" step="0.1" value="1"></div>
+</div>
+<button id="try">声を試す(「そろそろ5分」)</button>
+
+<div id="clock">0:00</div>
+<div id="status"></div>
+<button id="start">スタート</button>
+<button id="stop">停止</button>
+<button id="copy">ログをコピー</button>
+<div id="log"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const t0page = Date.now();
+function log(msg) {
+  const d = new Date();
+  const ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+  $('log').textContent += ts + ' ' + msg + '\n';
+}
+
+// ---- 文面 ----
+function spokenTime(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return (m ? m + '分' : '') + (s || !m ? s + '秒' : '');
+}
+const PHRASES = {
+  casual: { start: 'はじめ', pre: (t) => `そろそろ${t}だよ`, at: (t) => `${t}になったよ`, preEnd: 'そろそろ終わりだよ', end: '終わり' },
+  polite: { start: '開始', pre: (t) => `そろそろ${t}です`, at: (t) => `${t}になりました`, preEnd: 'そろそろ終わりです', end: '終了' },
+};
+function buildEvents(total, n, pre, tone) {
+  const p = PHRASES[tone], ev = [{ at: 0, kind: 'start', text: p.start }];
+  let prev = 0;
+  for (let i = 1; i <= n; i++) {
+    const b = Math.round(total * i / n), last = i === n, t = spokenTime(b);
+    if (pre > 0 && b - pre > prev) ev.push({ at: b - pre, kind: 'pre', text: last ? p.preEnd : p.pre(t) });
+    ev.push({ at: b, kind: last ? 'end' : 'at', text: last ? p.end : p.at(t) });
+    prev = b;
+  }
+  return ev;
+}
+
+// ---- 声 ----
+const synth = window.speechSynthesis;
+let voices = [], keep = [];
+function loadVoices() {
+  if (!synth) { log('speechSynthesis なし'); return; }
+  voices = synth.getVoices().filter((v) => /^ja/i.test(v.lang));
+  const sel = $('voice'), cur = sel.value;
+  sel.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '(端末の既定)'; sel.appendChild(o0);
+  voices.forEach((v, i) => {
+    const o = document.createElement('option'); o.value = String(i);
+    o.textContent = `${v.name} [${v.lang}]${v.localService ? '' : ' (ネット)'}`; sel.appendChild(o);
+  });
+  sel.value = cur;
+  log(`日本語の声: ${voices.length} 個 (全 ${synth.getVoices().length})`);
+}
+function speak(text, tag) {
+  if (!synth) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ja-JP';
+  const v = voices[Number($('voice').value)]; if ($('voice').value !== '' && v) u.voice = v;
+  u.volume = Number($('vol').value) / 100;
+  u.rate = Number($('rate').value);
+  const asked = performance.now();
+  u.onstart = () => log(`  声 開始 +${Math.round(performance.now() - asked)}ms「${text}」`);
+  u.onend = () => { log(`  声 終了「${text}」`); keep = keep.filter((x) => x !== u); };
+  u.onerror = (e) => { log(`  声 エラー ${e.error}「${text}」`); keep = keep.filter((x) => x !== u); };
+  keep.push(u); // iOS で発声前に回収されるのを防ぐ
+  log(`${tag} speak「${text}」 speaking=${synth.speaking} pending=${synth.pending}`);
+  synth.speak(u);
+}
+
+// ---- 効果音(発振器。ファイルなし) ----
+let ctx = null;
+function unlockAudio() {
+  if (!ctx && window.AudioContext) ctx = new AudioContext();
+  if (ctx && ctx.state !== 'running') ctx.resume().then(() => log('AudioContext ' + ctx.state), (e) => log('AudioContext 失敗 ' + e));
+}
+function tone(freq, start, dur, type) {
+  if (!ctx) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + start;
+  o.type = type || 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+function whistle() { tone(2300, 0, 0.6, 'square'); log('  効果音 笛 ctx=' + (ctx && ctx.state)); }
+function chime() { [880, 698, 784, 523].forEach((f, i) => tone(f, i * 0.45, 0.9)); log('  効果音 チャイム ctx=' + (ctx && ctx.state)); }
+
+// ---- 画面を消さない ----
+let lock = null;
+async function acquireLock() {
+  if (!('wakeLock' in navigator)) { log('wakeLock 非対応(https でない可能性)'); return; }
+  try {
+    lock = await navigator.wakeLock.request('screen');
+    log('wakeLock 取得');
+    lock.addEventListener('release', () => log('wakeLock 解放された'));
+  } catch (e) { log('wakeLock 失敗 ' + e.name); }
+}
+document.addEventListener('visibilitychange', () => {
+  log('visibility=' + document.visibilityState);
+  if (document.visibilityState === 'visible' && run) acquireLock();
+});
+
+// ---- タイマー ----
+let run = null;
+function fmt(sec) { return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+function tick() {
+  if (!run) return;
+  const el = (Date.now() - run.t0) / 1000;
+  $('clock').textContent = fmt(Math.min(run.total, Math.floor(el)));
+  while (run.i < run.ev.length && run.ev[run.i].at <= el) {
+    const e = run.ev[run.i++], late = Math.round((el - e.at) * 1000);
+    log(`[${fmt(e.at)}] ${e.kind} 遅れ ${late}ms`);
+    const fx = $('fx').value, edge = e.kind === 'start' || e.kind === 'end';
+    if (edge && fx !== 'voice') (e.kind === 'start' ? whistle : chime)();
+    if (!(edge && fx === 'fx')) speak(e.text, ' ');
+  }
+  if (run.i >= run.ev.length) stop('終了 → スタート待ち');
+}
+function start() {
+  if (run) return;
+  unlockAudio();
+  if (synth) synth.cancel();
+  const total = Math.max(10, Number($('total').value) || 60), n = Math.max(1, Number($('div').value) || 1), pre = Math.max(0, Number($('pre').value) || 0);
+  const ev = buildEvents(total, n, pre, $('tone').value);
+  log('--- スタート ' + ev.map((e) => fmt(e.at) + ' ' + e.text).join(' / '));
+  run = { t0: Date.now(), total, ev, i: 0, id: setInterval(tick, 200) };
+  $('status').textContent = '計時中';
+  acquireLock();
+  tick(); // 開始の声はこの操作の中で出す(iPhone の解錠)
+}
+function stop(msg) {
+  if (!run) return;
+  clearInterval(run.id); run = null;
+  if (lock) { lock.release().catch(() => {}); lock = null; }
+  $('status').textContent = msg || '停止';
+  log('--- ' + (msg || '停止'));
+}
+
+$('start').onclick = start;
+$('stop').onclick = () => { if (synth) synth.cancel(); stop('停止'); };
+$('try').onclick = () => { unlockAudio(); speak(PHRASES[$('tone').value].pre('5分'), '試聴'); };
+$('p-quick').onclick = () => { $('total').value = 60; $('div').value = 2; $('pre').value = 10; };
+$('p-real').onclick = () => { $('total').value = 600; $('div').value = 2; $('pre').value = 30; };
+$('vol').oninput = () => { $('volv').textContent = $('vol').value; };
+$('rate').oninput = () => { $('ratev').textContent = Number($('rate').value).toFixed(1); };
+$('copy').onclick = () => {
+  const text = $('log').textContent;
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { $('status').textContent = 'コピーしました'; }, () => { $('status').textContent = 'コピー失敗(ログを長押しで選択)'; });
+  else $('status').textContent = 'ログを長押しで選択してください';
+};
+
+log(navigator.userAgent);
+log('secure=' + window.isSecureContext + ' wakeLock=' + ('wakeLock' in navigator) + ' speech=' + !!synth);
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+</script>
+</body>
+</html>
