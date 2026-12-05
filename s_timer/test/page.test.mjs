@@ -162,3 +162,8 @@ test('audio graph has gain and compressor', () => {
   assert.match(src, /createGain\(\)/); assert.match(src, /createDynamicsCompressor\(\)/);
   assert.match(src, /decodeAudioData/);
 });
+test('edit sheet is blocked while a start is pending, and the audio session is set on context creation', () => {
+  assert.match(src, /function openEditSheet\(\) \{\s*if \(isRunning\(\) \|\| starting\) return;/);
+  assert.match(src, /\$\('#btn-edit'\)\.disabled = isRunning\(\) \|\| starting;/);
+  assert.match(src, /setAudioSession\(\);\s*try \{\s*audioCtx = new Ctor\(\)/);
+});

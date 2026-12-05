@@ -1021,10 +1021,16 @@ const App = (() => {
   }
 
   // ---- 音 ----
+  // iOS: 消音スイッチに従わず再生する。
+  function setAudioSession() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* ignore */ }
+  }
+
   function audioContext() {
     if (audioCtx) return audioCtx;
     const Ctor = window.AudioContext || window.webkitAudioContext;
     if (!Ctor) return null;
+    setAudioSession();
     try {
       audioCtx = new Ctor();
       // 音量 150% 以上でも歪まないよう、全音を 1 つのリミッタ(強い圧縮)に通す。
@@ -1047,7 +1053,7 @@ const App = (() => {
 
   // ユーザー操作の中で呼ぶ。resume が済むか 1 秒たつかの早い方で解決し、拒否はしない。
   async function unlockAudio() {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* ignore */ }
+    setAudioSession();
     const ctx = audioContext();
     if (!ctx || ctx.state === 'running') return;
     let timer;
@@ -1158,8 +1164,9 @@ const App = (() => {
     if (isRunning() || starting) return;
     starting = true;
     const token = ++startToken;
+    renderTimer();
     try { await unlockAudio(); } finally { starting = false; }
-    if (token !== startToken || isRunning()) return;
+    if (token !== startToken || isRunning()) { renderTimer(); return; }
     timerState = Logic.start(currentPreset(), Date.now());
     endedAt = null;
     awakeUntil = null;
@@ -1197,7 +1204,7 @@ const App = (() => {
       if (b.textContent !== name) b.textContent = name;
       b.title = name;
       b.setAttribute('aria-pressed', String(i + 1 === settings.preset));
-      b.disabled = isRunning();
+      b.disabled = isRunning() || starting;
     });
   }
 
@@ -1229,7 +1236,7 @@ const App = (() => {
     renderProgress(p, schedule, totalMs, elapsed);
     $('#segment').textContent = p.divisions > 1 ? tr('segment_of', { i: Logic.segmentAt(p, elapsed), n: p.divisions }) : '';
     $('#preset-summary').textContent = Logic.presetSummary(p, settings.lang);
-    $('#btn-edit').disabled = isRunning();
+    $('#btn-edit').disabled = isRunning() || starting;
     const vol = $('#volume');
     if (vol.value !== String(p.volume)) vol.value = String(p.volume);
     $('#volume-value').textContent = `${p.volume}%`;
@@ -1238,7 +1245,7 @@ const App = (() => {
 
   // ---- プリセット編集シート ----
   function openEditSheet() {
-    if (isRunning()) return;
+    if (isRunning() || starting) return;
     const index = settings.preset - 1;
     const p = currentPreset();
     const SOUND_ROWS = [['start', 'sound_start'], ['warnSound', 'sound_warn'], ['split', 'sound_split'], ['end', 'sound_end']];
@@ -1269,6 +1276,7 @@ const App = (() => {
     };
 
     const startPreview = async (field, btn) => {
+      if (isRunning()) return;
       const same = preview && preview.btn === btn;
       stopPreview();
       if (same) return;
