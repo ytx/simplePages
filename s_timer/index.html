@@ -538,6 +538,76 @@ const Logic = (() => {
     return null;
   }
 
+  // ---- スケジュールとタイマー状態 ----
+  const IDLE = { phase: 'idle' };
+  const LATE_MS = 2000;
+
+  function boundaryMs(p, i) {
+    return Math.round(p.minutes * 60 * i / p.divisions) * 1000;
+  }
+
+  // 警告は区切り(分割点と終了)ごとに、その warn 秒前へ置く。
+  function buildSchedule(p) {
+    const ev = [{ atMs: 0, kind: 'start', segment: 1 }];
+    for (let i = 1; i <= p.divisions; i++) {
+      const at = boundaryMs(p, i);
+      if (p.warn > 0) ev.push({ atMs: at - p.warn * 1000, kind: 'warn', segment: i });
+      ev.push({ atMs: at, kind: i === p.divisions ? 'end' : 'split', segment: i });
+    }
+    return ev.sort((a, b) => a.atMs - b.atMs);
+  }
+
+  function start(p, now) {
+    const schedule = buildSchedule(p);
+    return { phase: 'running', startAt: now, totalMs: schedule[schedule.length - 1].atMs, schedule, next: 0 };
+  }
+
+  function stop() {
+    return { phase: 'idle' };
+  }
+
+  function advance(s, now) {
+    if (s.phase !== 'running') return { state: s, fired: [], endedAt: null };
+    const elapsed = now - s.startAt;
+    let next = s.next;
+    const fired = [];
+    while (next < s.schedule.length && s.schedule[next].atMs <= elapsed) fired.push(s.schedule[next++]);
+    if (fired.some((e) => e.kind === 'end')) return { state: { phase: 'idle' }, fired, endedAt: s.startAt + s.totalMs };
+    return { state: { ...s, next }, fired, endedAt: null };
+  }
+
+  function isLate(ev, elapsed) {
+    return elapsed - ev.atMs > LATE_MS;
+  }
+
+  function keepAwakeUntil(endedAt, minutes) {
+    return minutes === 0 ? null : endedAt + minutes * 60000;
+  }
+
+  function elapsedMs(s, now) {
+    if (s.phase !== 'running') return 0;
+    return Math.min(s.totalMs, Math.max(0, now - s.startAt));
+  }
+
+  function segmentAt(p, elapsed) {
+    let seg = 1;
+    for (let i = 1; i < p.divisions; i++) if (elapsed >= boundaryMs(p, i)) seg = i + 1;
+    return seg;
+  }
+
+  function formatElapsed(ms) {
+    const total = Math.floor(Math.max(0, ms) / 1000);
+    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+  }
+
+  function soundFor(p, kind) {
+    return { start: p.start, warn: p.warnSound, split: p.split, end: p.end }[kind];
+  }
+
+  function gainFor(volume) {
+    return Math.min(2, Math.max(0, volume / 100));
+  }
+
   function presetName(p, lang) {
     if (p.name) return p.name;
     return t(lang, p.divisions > 1 ? 'preset_name_split' : 'preset_name_single', { m: p.minutes, d: p.divisions });
@@ -581,7 +651,7 @@ const Logic = (() => {
     return out;
   }
 
-  return { DEFAULT_PRESETS, normalizePreset, segmentSeconds, repairedCount, validatePreset, presetName, presetSummary, soundLabel, VERSION, DATA_VERSION, SCHEMA, SOUND_FILES, SOUND_KEYS, fixupSettings, normalizeData, coerce, resolveSettings, migrateStored, I18N, t, detectLang, effectiveTheme, stepZoom, toggleTheme, toggleLang, parseImportAll };
+  return { DEFAULT_PRESETS, IDLE, LATE_MS, buildSchedule, start, stop, advance, isLate, keepAwakeUntil, elapsedMs, segmentAt, formatElapsed, soundFor, gainFor, normalizePreset, segmentSeconds, repairedCount, validatePreset, presetName, presetSummary, soundLabel, VERSION, DATA_VERSION, SCHEMA, SOUND_FILES, SOUND_KEYS, fixupSettings, normalizeData, coerce, resolveSettings, migrateStored, I18N, t, detectLang, effectiveTheme, stepZoom, toggleTheme, toggleLang, parseImportAll };
 })();
 </script>
 <script id="app-ui">
