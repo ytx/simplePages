@@ -59,3 +59,8 @@ test('elapsed, segment, format, sound, gain', () => {
   assert.equal(Logic.soundFor(D[0], 'warn'), 'sound1-1'); assert.equal(Logic.soundFor(D[0], 'start'), 'sound3-2');
   assert.equal(Logic.gainFor(0), 0); assert.equal(Logic.gainFor(150), 1.5); assert.equal(Logic.gainFor(999), 2);
 });
+
+test('IDLE is frozen so it cannot be mutated by accident', () => {
+  assert.ok(Object.isFrozen(Logic.IDLE));
+  assert.deepEqual(Logic.IDLE, { phase: 'idle' });
+});

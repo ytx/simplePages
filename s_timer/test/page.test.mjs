@@ -136,3 +136,18 @@ test('app-logic script parses', () => {
   const logic = src.match(/<script id="app-logic">([\s\S]*?)<\/script>/);
   assert.doesNotThrow(() => new Function(logic[1]));
 });
+
+test('timer tab elements exist', () => {
+  for (const id of ['preset-tabs', 'elapsed', 'total', 'progress', 'segment', 'preset-summary', 'btn-edit', 'volume', 'volume-value', 'btn-start'])
+    assert.match(src, new RegExp(`id="${id}"`), id);
+});
+
+test('wake lock is requested and guarded', () => {
+  assert.match(src, /navigator\.wakeLock\.request\('screen'\)/);
+  assert.match(src, /'wakeLock' in navigator/);
+});
+
+test('error state has a red dot and message colour', () => {
+  assert.match(src, /#status-dot\[data-state="error"\] \{ background: var\(--error\); \}/);
+  assert.match(src, /#status-message\[data-state="error"\] \{ color: var\(--error\); \}/);
+});

@@ -28,6 +28,9 @@
   --fs-base: calc(clamp(16px, 1.2vw, 20px) * var(--zoom));
   --fs-small: calc(var(--fs-base) * 0.8);
   --fs-large: calc(var(--fs-base) * 1.6);
+  --fs-elapsed: calc(min(24vw, 160px) * var(--zoom));
+  --progress-h: calc(14px * var(--zoom));
+  --start-h: calc(72px * var(--zoom));
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
 }
 html[data-theme="dark"] {
@@ -89,6 +92,8 @@ body {
 }
 #status-dot[data-state="ok"] { background: var(--ok); }
 #status-dot[data-state="warn"] { background: var(--warn); }
+#status-dot[data-state="error"] { background: var(--error); }
+#status-message[data-state="error"] { color: var(--error); }
 #tabbar { display: flex; border-top: 1px solid var(--border); background: var(--bg-panel); }
 .tab {
   flex: 1; min-height: max(70px, 4.5em); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -141,6 +146,24 @@ button.seg[aria-pressed="true"] { background: var(--accent); border-color: var(-
 .about h3 { margin: var(--gap) 0 calc(var(--gap) / 3); font-size: var(--fs-base); font-weight: 400; }
 .about ul { margin: 0; padding-left: 1.2em; }
 .about a { color: var(--accent); }
+#tab-timer.active { display: flex; flex-direction: column; gap: var(--gap); }
+#preset-tabs { display: flex; gap: calc(var(--gap) / 2); }
+#preset-tabs button.seg { flex: 1 1 0; min-width: 0; padding: 0 calc(var(--gap) / 2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.seg:disabled { opacity: 0.4; cursor: default; }
+#elapsed { text-align: center; font-size: var(--fs-elapsed); line-height: 1.1; margin-top: var(--gap); }
+#total { text-align: center; color: var(--fg-muted); font-size: var(--fs-large); margin-top: calc(var(--gap) * -0.5); }
+#progress { position: relative; height: var(--progress-h); border-radius: var(--progress-h); background: var(--bg-panel); border: 1px solid var(--border); overflow: hidden; flex: none; }
+#progress .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+#progress .split { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fg); }
+#progress .warn { position: absolute; bottom: 0; width: 2px; height: 40%; margin-left: -1px; background: var(--warn); }
+#segment { text-align: center; color: var(--fg-muted); min-height: 1.5em; }
+.summary-row { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+#preset-summary { color: var(--fg-muted); min-width: 0; overflow-wrap: anywhere; }
+.volume-row { display: flex; align-items: center; gap: var(--gap); }
+.volume-row svg { width: 1.6em; height: 1.6em; fill: var(--fg-muted); flex: none; }
+#volume { flex: 1; min-width: 0; padding: 0; border: none; background: none; accent-color: var(--accent); }
+#volume-value { min-width: 4ch; text-align: right; }
+#btn-start { margin-top: auto; min-height: var(--start-h); font-size: var(--fs-large); border-radius: var(--radius); }
 </style>
 </head>
 <body>
@@ -156,6 +179,8 @@ button.seg[aria-pressed="true"] { background: var(--accent); border-color: var(-
   <symbol id="icon-copy" viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></symbol>
   <symbol id="icon-chevron-left" viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></symbol>
   <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
+  <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+  <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></symbol>
  <symbol id="icon-timer" viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></symbol>
 </svg>
 <header id="toolbar">
@@ -168,6 +193,21 @@ button.seg[aria-pressed="true"] { background: var(--accent); border-color: var(-
 <main id="content">
   <h1 id="page-title" data-i18n="page_title"></h1>
   <section class="tab-pane active" id="tab-timer">
+    <div id="preset-tabs" role="group"></div>
+    <div id="elapsed">0:00</div>
+    <div id="total"></div>
+    <div id="progress"></div>
+    <div id="segment"></div>
+    <div class="summary-row">
+      <span id="preset-summary"></span>
+      <button id="btn-edit" class="icon-btn" type="button" data-i18n-label="edit_preset"><svg aria-hidden="true"><use href="#icon-edit"></use></svg></button>
+    </div>
+    <div class="volume-row">
+      <svg aria-hidden="true"><use href="#icon-volume"></use></svg>
+      <input id="volume" type="range" min="0" max="200" step="5" data-i18n-label="volume">
+      <span id="volume-value"></span>
+    </div>
+    <button id="btn-start" class="btn primary" type="button"></button>
   </section>
   <section class="tab-pane" id="tab-settings">
     <details class="settings-section" data-section="display" open>
@@ -324,6 +364,15 @@ const Logic = (() => {
       tab_data: 'データ',
       tab_about: 'About',
       status_saved: '保存済み',
+      segment_of: '区間 {i} / {n}',
+      start: 'スタート',
+      stop: '停止',
+      status_running: '計時中',
+      status_idle: '待機中',
+      status_ended: '終了 {time}',
+      status_no_wakelock: '画面が消えると止まります',
+      edit_preset: 'プリセットを編集',
+      volume: '音量',
       status_storage_unavailable: '保存できません(この画面の間だけ有効)',
       clear_all: 'すべて消去',
       zoom_in: '拡大',
@@ -381,6 +430,15 @@ const Logic = (() => {
       tab_data: 'Data',
       tab_about: 'About',
       status_saved: 'Saved',
+      segment_of: 'Part {i} / {n}',
+      start: 'Start',
+      stop: 'Stop',
+      status_running: 'Running',
+      status_idle: 'Idle',
+      status_ended: 'Ended {time}',
+      status_no_wakelock: 'Timer stops if the screen turns off',
+      edit_preset: 'Edit preset',
+      volume: 'Volume',
       status_storage_unavailable: 'Cannot save (valid only while this screen is open)',
       clear_all: 'Clear all',
       zoom_in: 'Zoom in',
@@ -539,7 +597,7 @@ const Logic = (() => {
   }
 
   // ---- スケジュールとタイマー状態 ----
-  const IDLE = { phase: 'idle' };
+  const IDLE = Object.freeze({ phase: 'idle' });
   const LATE_MS = 2000;
 
   function boundaryMs(p, i) {
@@ -680,6 +738,15 @@ const App = (() => {
   let sheetState = null;
   let sheetValidate = null;
   let lastStatus = null;
+  const TICK_MS = 200;
+  let timerState = Logic.IDLE;
+  let tickHandle = null;
+  let endedAt = null;      // 最後まで計時したときの終了時刻(次のスタートか停止まで)
+  let awakeUntil = null;   // 終了後に画面を消さない期限(エポック ms)
+  let wakeLock = null;
+  let wakePending = false;
+  let wakeFailed = false;
+  let progressKey = '';
   const tr = (key, params) => Logic.t(settings.lang, key, params);
 
   const $ = (sel) => document.querySelector(sel);
@@ -721,8 +788,22 @@ const App = (() => {
   }
 
   function showStorageStatus() {
-    if (storageOk) setStatus('ok', () => tr('status_saved'));
+    if (storageOk) showTimerStatus();
     else setStatus('warn', () => tr('status_storage_unavailable'));
+  }
+
+  // 計時の状態に応じたステータス。保存の成否は showStorageStatus が先に見る。
+  function showTimerStatus() {
+    if (wakeFailed && wantAwake()) setStatus('warn', () => tr('status_no_wakelock'));
+    else if (isRunning()) setStatus('ok', () => tr('status_running'));
+    else if (endedAt !== null) {
+      const at = endedAt;
+      setStatus('ok', () => tr('status_ended', { time: formatHm(at) }));
+    } else setStatus('ok', () => tr('status_idle'));
+  }
+
+  function formatHm(ms) {
+    return new Intl.DateTimeFormat(settings.lang === 'ja' ? 'ja-JP' : 'en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
   }
 
   function loadSettings() {
@@ -773,6 +854,7 @@ const App = (() => {
     applyZoom(settings.zoom);
     for (const e of $$('[data-setting]')) e.value = settings[e.dataset.setting];
     syncDataText();
+    refreshAwakeUntil();
   }
 
   // ページ側が true にすると減光せず、設定ボタンを強調する。
@@ -813,17 +895,190 @@ const App = (() => {
       { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
   }
 
-  // 後続タスクで各タブの描画を足す。
-  function renderAll() {}
+  function renderAll() {
+    if (data) renderTimer();
+  }
 
   function onVisibility() {
-    if (document.visibilityState === 'visible') { tickClock(true); renderAll(); }
+    if (document.visibilityState !== 'visible') return;
+    tickClock(true);
+    tick();
+    if (wantAwake()) acquireWakeLock();
+    renderAll();
   }
 
   function resetIdle() {
     $('#toolbar').classList.remove('idle');
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { if (!toolbarAttention) $('#toolbar').classList.add('idle'); }, IDLE_MS);
+  }
+
+  // ---- タイマー ----
+  function currentPreset() {
+    return data.presets[settings.preset - 1];
+  }
+
+  // index は presets 配列の添字(0〜2)。正規化して保存し、再描画する。
+  function savePreset(index, preset) {
+    const next = getData();
+    next.presets[index] = preset;
+    setData(next);
+  }
+
+  function isRunning() { return timerState.phase === 'running'; }
+
+  // 画面を点けておきたいか: 計時中、または終了後の期限内。
+  function wantAwake() {
+    return isRunning() || (awakeUntil !== null && Date.now() < awakeUntil);
+  }
+
+  async function acquireWakeLock() {
+    if (wakeLock || wakePending) return;
+    if (!('wakeLock' in navigator)) { wakeFailed = true; showTimerStatus(); return; }
+    wakePending = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (wantAwake()) {
+        wakeLock = lock;
+        wakeFailed = false;
+        lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+      } else lock.release().catch(() => {});
+    } catch {
+      wakeFailed = true;
+    } finally {
+      wakePending = false;
+    }
+    showTimerStatus();
+  }
+
+  function releaseWakeLock() {
+    const lock = wakeLock;
+    wakeLock = null;
+    wakeFailed = false;
+    if (lock) lock.release().catch(() => {});
+  }
+
+  function ensureTick() {
+    if (!tickHandle) tickHandle = setInterval(tick, TICK_MS);
+  }
+
+  function clearTick() {
+    clearInterval(tickHandle);
+    tickHandle = null;
+  }
+
+  // keepAwake の変更や終了時刻から、保持の期限を数え直す(待機中で終了後のときだけ)。
+  function refreshAwakeUntil() {
+    if (isRunning() || endedAt === null) return;
+    awakeUntil = Logic.keepAwakeUntil(endedAt, settings.keepAwake);
+    if (wantAwake()) { ensureTick(); acquireWakeLock(); } else { releaseWakeLock(); clearTick(); }
+    showTimerStatus();
+  }
+
+  // 出来事の音を鳴らす口。音は次のタスクで足す。
+  function onEvents(fired, elapsedMs) {}
+
+  function tick() {
+    const now = Date.now();
+    const prev = timerState;
+    const r = Logic.advance(prev, now);
+    timerState = r.state;
+    if (r.fired.length) onEvents(r.fired, now - prev.startAt);
+    if (r.endedAt !== null) {
+      endedAt = r.endedAt;
+      awakeUntil = Logic.keepAwakeUntil(endedAt, settings.keepAwake);
+      showTimerStatus();
+    }
+    if (!isRunning() && !wantAwake()) {
+      awakeUntil = null;
+      releaseWakeLock();
+      clearTick();
+      showTimerStatus();
+    }
+    renderTimer();
+  }
+
+  function startTimer() {
+    if (isRunning()) return;
+    timerState = Logic.start(currentPreset(), Date.now());
+    endedAt = null;
+    awakeUntil = null;
+    acquireWakeLock(); // すでに保持中なら何もしない(終了後の期限内に始めたとき)
+    ensureTick();
+    showTimerStatus();
+    tick();
+  }
+
+  function stopTimer() {
+    timerState = Logic.stop();
+    endedAt = null;
+    awakeUntil = null;
+    releaseWakeLock();
+    clearTick();
+    showTimerStatus();
+    renderTimer();
+  }
+
+  function renderPresetTabs() {
+    const box = $('#preset-tabs');
+    if (box.children.length === 0) {
+      for (let i = 1; i <= Logic.DEFAULT_PRESETS.length; i++) {
+        const b = el('button', 'seg');
+        b.type = 'button';
+        b.addEventListener('click', () => updateSettings({ preset: i }));
+        box.appendChild(b);
+      }
+    }
+    data.presets.forEach((p, i) => {
+      const b = box.children[i];
+      const name = Logic.presetName(p, settings.lang);
+      if (b.textContent !== name) b.textContent = name;
+      b.title = name;
+      b.setAttribute('aria-pressed', String(i + 1 === settings.preset));
+      b.disabled = isRunning();
+    });
+  }
+
+  // 区切り線と予告の印は、プリセットの形が変わったときだけ作り直す。
+  function renderProgress(p, schedule, totalMs, elapsed) {
+    const bar = $('#progress');
+    const key = `${p.minutes}/${p.divisions}/${p.warn}`;
+    if (key !== progressKey) {
+      progressKey = key;
+      bar.replaceChildren(el('div', 'fill'));
+      for (const ev of schedule) {
+        if (ev.kind !== 'split' && ev.kind !== 'warn') continue;
+        const mark = el('div', ev.kind);
+        mark.style.left = `${ev.atMs / totalMs * 100}%`;
+        bar.appendChild(mark);
+      }
+    }
+    bar.firstChild.style.width = `${Math.min(100, elapsed / totalMs * 100)}%`;
+  }
+
+  function renderTimer() {
+    const p = currentPreset();
+    const schedule = Logic.buildSchedule(p);
+    const totalMs = schedule[schedule.length - 1].atMs;
+    const elapsed = Logic.elapsedMs(timerState, Date.now());
+    renderPresetTabs();
+    $('#elapsed').textContent = Logic.formatElapsed(elapsed);
+    $('#total').textContent = `/ ${Logic.formatElapsed(totalMs)}`;
+    renderProgress(p, schedule, totalMs, elapsed);
+    $('#segment').textContent = p.divisions > 1 ? tr('segment_of', { i: Logic.segmentAt(p, elapsed), n: p.divisions }) : '';
+    $('#preset-summary').textContent = Logic.presetSummary(p, settings.lang);
+    $('#btn-edit').disabled = isRunning();
+    const vol = $('#volume');
+    if (vol.value !== String(p.volume)) vol.value = String(p.volume);
+    $('#volume-value').textContent = `${p.volume}%`;
+    $('#btn-start').textContent = tr(isRunning() ? 'stop' : 'start');
+  }
+
+  function bindTimer() {
+    $('#btn-start').addEventListener('click', () => { if (isRunning()) stopTimer(); else startTimer(); });
+    $('#volume').addEventListener('input', (ev) => {
+      savePreset(settings.preset - 1, { ...currentPreset(), volume: Number(ev.target.value) });
+    });
   }
 
   // ---- タブ ----
@@ -1048,6 +1303,7 @@ const App = (() => {
     bindSettings();
     bindToolbar();
     bindTabs();
+    bindTimer();
     bindDialogs();
     const skippedOnLoad = loadData();
     applySettings();
@@ -1073,7 +1329,7 @@ const App = (() => {
 
   document.addEventListener('DOMContentLoaded', init);
 
-  return { SCHEMA, $, el, tr, getSettings, updateSettings, setStatus, applyZoom, setToolbarAttention, switchTab, dialog, openSheet, getData, setData, loadData, saveData, exportAll, importText, setDataMessage, copyText };
+  return { SCHEMA, $, el, tr, getSettings, updateSettings, setStatus, applyZoom, setToolbarAttention, currentPreset, savePreset, startTimer, stopTimer, isRunning, renderTimer, switchTab, dialog, openSheet, getData, setData, loadData, saveData, exportAll, importText, setDataMessage, copyText };
 })();
 </script>
 </body>
