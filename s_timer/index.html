@@ -28,7 +28,7 @@
   --fs-base: calc(clamp(16px, 1.2vw, 20px) * var(--zoom));
   --fs-small: calc(var(--fs-base) * 0.8);
   --fs-large: calc(var(--fs-base) * 1.6);
-  --fs-elapsed: min(calc(min(24vw, 160px) * var(--zoom)), 26vw);
+  --fs-elapsed: min(calc(min(24vw, 160px, 13dvh) * var(--zoom)), 26vw);
   --progress-h: calc(14px * var(--zoom));
   --start-h: calc(72px * var(--zoom));
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -174,6 +174,12 @@ dialog#help::backdrop { background: rgba(0,0,0,0.5); }
 #volume { flex: 1; min-width: 0; padding: 0; border: none; background: none; accent-color: var(--accent); }
 #volume-value { min-width: 4ch; text-align: right; }
 #btn-start { margin-top: auto; min-height: var(--start-h); font-size: var(--fs-large); border-radius: var(--radius); }
+/* 低い画面(iPhone SE の Safari など): スタートを押せる位置に収めるため、間隔とタブバーを詰める。 */
+@media (max-height: 640px) {
+  #tab-timer.active { gap: calc(var(--gap) / 2); }
+  #elapsed { margin-top: 0; }
+  .tab { min-height: max(56px, 3.6em); }
+}
 </style>
 </head>
 <body>
@@ -413,6 +419,7 @@ const Logic = (() => {
       status_ended: '終了 {time}',
       status_no_wakelock: '画面が消えると止まります',
       status_audio_failed: '音声を読み込めません',
+      status_audio_suspended: '音が止まっています。画面をタップしてください',
       field_name: '名前',
       field_minutes: '時間(分)',
       field_divisions: '分割数',
@@ -504,6 +511,7 @@ const Logic = (() => {
       status_ended: 'Ended {time}',
       status_no_wakelock: 'Timer stops if the screen turns off',
       status_audio_failed: 'Cannot load the sounds',
+      status_audio_suspended: 'Sound is paused. Tap the screen.',
       field_name: 'Name',
       field_minutes: 'Minutes',
       field_divisions: 'Parts',
@@ -751,8 +759,9 @@ const Logic = (() => {
   }
 
   // ステータス帯の状態(ドットの状態名と i18n キー)。先に当てはまったものを採る。
-  function statusFor({ running, wakeFailed, storageOk, endedAt, audioFailed }) {
+  function statusFor({ running, wakeFailed, storageOk, endedAt, audioFailed, audioSuspended }) {
     if (audioFailed) return { state: 'error', key: 'status_audio_failed' };
+    if (running && audioSuspended) return { state: 'error', key: 'status_audio_suspended' };
     if (running && wakeFailed) return { state: 'warn', key: 'status_no_wakelock' };
     if (!storageOk) return { state: 'warn', key: 'status_storage_unavailable' };
     if (running) return { state: 'ok', key: 'status_running' };
@@ -903,7 +912,7 @@ const App = (() => {
   // 計時と保存のステータスを決める唯一の場所。決まった状態が前回と同じなら触らず、
   // 起動時の読み飛ばし通知などを定期処理で消さない。
   function showTimerStatus() {
-    const { state, key } = Logic.statusFor({ running: isRunning(), wakeFailed, storageOk, endedAt, audioFailed: audioBroken });
+    const { state, key } = Logic.statusFor({ running: isRunning(), wakeFailed, storageOk, endedAt, audioFailed: audioBroken, audioSuspended: !!audioCtx && audioCtx.state !== 'running' });
     const sig = `${state}/${key}/${key === 'status_ended' ? endedAt : ''}`;
     if (sig === timerStatusSig) return;
     timerStatusSig = sig;
@@ -1014,6 +1023,8 @@ const App = (() => {
     tickClock(true);
     tick();
     if (wantAwake()) acquireWakeLock();
+    resumeAudio();
+    if (audioBroken && data) preloadPreset();
     renderAll();
   }
 
@@ -1106,6 +1117,7 @@ const App = (() => {
       audioCompressor.attack.value = 0.002;
       audioCompressor.release.value = 0.1;
       audioCompressor.connect(audioCtx.destination);
+      audioCtx.addEventListener('statechange', showTimerStatus);
     } catch { audioCtx = null; audioCompressor = null; }
     return audioCtx;
   }
@@ -1113,6 +1125,21 @@ const App = (() => {
   function markAudioBroken() {
     if (audioBroken) return;
     audioBroken = true;
+    showTimerStatus();
+  }
+
+  // 止められた(iOS の割り込みなど)コンテキストを再開する。拒否されても何もしない。
+  function resumeAudio() {
+    if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  }
+
+  // 読み込みに失敗した音があったあと、いまのプリセットの音がすべて読めたら故障扱いを解く。
+  function clearAudioBrokenIfLoaded() {
+    if (!audioBroken || !data) return;
+    const p = currentPreset();
+    const needed = [p.start, p.warnSound, p.split, p.end].filter((k) => Logic.SOUND_FILES[k]);
+    if (!needed.every((k) => soundBuffers.has(k))) return;
+    audioBroken = false;
     showTimerStatus();
   }
 
@@ -1137,8 +1164,13 @@ const App = (() => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buf = await ctx.decodeAudioData(await res.arrayBuffer());
       soundBuffers.set(key, buf);
+      clearAudioBrokenIfLoaded();
       return buf;
-    })().catch(() => { markAudioBroken(); return null; });
+    })().catch(() => {
+      if (soundLoads.get(key) === p) soundLoads.delete(key); // 失敗を覚え続けない。次の読み込みで再試行する
+      markAudioBroken();
+      return null;
+    });
     soundLoads.set(key, p);
     return p;
   }
@@ -1153,6 +1185,8 @@ const App = (() => {
     if (key === 'none') return null;
     const ctx = audioContext();
     if (!ctx) return null;
+    // 止まっているコンテキストには予約しない(再開した瞬間にまとめて鳴るのを避ける)。
+    if (ctx.state !== 'running') { resumeAudio(); return null; }
     const gain = ctx.createGain();
     gain.gain.value = Logic.gainFor(volume);
     gain.connect(audioCompressor);
@@ -1229,6 +1263,7 @@ const App = (() => {
     if (isRunning() || starting) return;
     starting = true;
     const token = ++startToken;
+    preloadPreset(); // 前に読めなかった音があれば再試行する
     renderTimer();
     try { await unlockAudio(); } finally { starting = false; }
     if (token !== startToken || isRunning()) { renderTimer(); return; }
@@ -1671,7 +1706,7 @@ const App = (() => {
       setDataMessage(ok ? 'ok' : 'error', tr(ok ? 'copied' : 'copy_failed_short'));
     });
     $('#data-clear').addEventListener('click', async () => {
-      if (!(await dialog({ message: tr('confirm_clear') })).ok) return;
+      if (!(await dialog({ message: tr('confirm_clear'), danger: true })).ok) return;
       if (isRunning()) stopTimer();
       storage.clear();
       try { localStorage.removeItem(DATA_KEY); } catch { /* ignore */ }
@@ -1717,6 +1752,8 @@ const App = (() => {
     tickClock();
     setInterval(tickClock, 1000);
     document.addEventListener('visibilitychange', onVisibility);
+    // 計時中に音が止まったとき、画面のタップ(iOS が求める操作)で再開する。
+    document.addEventListener('pointerdown', () => { if (isRunning()) resumeAudio(); }, { passive: true });
     let resizeRaf = 0;
     window.addEventListener('resize', () => {
       if (resizeRaf) return;

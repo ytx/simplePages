@@ -66,11 +66,16 @@ test('IDLE is frozen so it cannot be mutated by accident', () => {
 });
 
 test('statusFor precedence', () => {
-  const base = { running: false, wakeFailed: false, storageOk: true, endedAt: null, audioFailed: false };
+  const base = { running: false, wakeFailed: false, storageOk: true, endedAt: null, audioFailed: false, audioSuspended: false };
   const f = (o) => Logic.statusFor({ ...base, ...o });
   const audio = { state: 'error', key: 'status_audio_failed' };
   assert.deepEqual(f({ audioFailed: true, running: true, wakeFailed: true, storageOk: false, endedAt: 1 }), audio);
   assert.deepEqual(f({ audioFailed: true }), audio);
+  const paused = { state: 'error', key: 'status_audio_suspended' };
+  assert.deepEqual(f({ audioFailed: true, audioSuspended: true, running: true }), audio);
+  assert.deepEqual(f({ running: true, audioSuspended: true, wakeFailed: true, storageOk: false }), paused);
+  assert.deepEqual(f({ audioSuspended: true }), { state: 'ok', key: 'status_idle' });
+  assert.deepEqual(f({ audioSuspended: true, endedAt: 1 }), { state: 'ok', key: 'status_ended' });
   assert.deepEqual(f({ running: true, wakeFailed: true, storageOk: false }), { state: 'warn', key: 'status_no_wakelock' });
   assert.deepEqual(f({ storageOk: false }), { state: 'warn', key: 'status_storage_unavailable' });
   assert.deepEqual(f({ running: true, storageOk: false }), { state: 'warn', key: 'status_storage_unavailable' });

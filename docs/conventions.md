@@ -146,7 +146,7 @@ node --test <page>/test/*.test.mjs
 - PWA: `manifest.webmanifest`(`display: standalone`、`start_url` / `scope` は `./`)、`icons/icon-192.png` / `icon-512.png`(maskable 兼用)、`icons/apple-touch-icon.png`(180px)、`<meta name="theme-color">`、`apple-mobile-web-app-*` メタ。Service Worker は置かない(起動に通信が要る)。iOS ではホーム画面のアプリとブラウザで localStorage が別なので、データタブで移す。
 - クリップボードへのコピーは、先に保存してから `navigator.clipboard.writeText` を 1.5 秒で打ち切り、失敗したら `execCommand('copy')` に落とす(権限待ちで固まる端末がある)。
 - 1 分ごとの描画は `tickClock` で分が変わったときだけ行い、`#sheet` が開いている間は描画しない(入力中の内容を消さない)。
-- 音を出すページは Web Audio API(デコード済みバッファ + GainNode)で鳴らす。iPhone は <audio> 要素の音量変更を受け付けないため(s_timer)。
+- 音を出すページは Web Audio API(デコード済みバッファ + GainNode)で鳴らす。iPhone は `<audio>` 要素の音量変更を受け付けないため(s_timer)。
 - 記録系のデータは `simplePages.<page>.data` に持ち、読み込み・インポート時に `normalizeData` で正規化して不正な記録は捨て、件数をステータス帯で知らせる。
 
 ## 4. 新ページの作り方
