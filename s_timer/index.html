@@ -122,6 +122,11 @@ dialog#dialog::backdrop, dialog#sheet::backdrop { background: rgba(0,0,0,0.5); }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); align-items: center; margin-bottom: var(--gap); }
 .field > input, .field > select { width: 100%; min-width: 0; box-sizing: border-box; }
 .field label { color: var(--fg-muted); }
+.field .ctl { display: flex; gap: calc(var(--gap) / 2); align-items: center; min-width: 0; }
+.field .ctl > select, .field .ctl > input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.field .ctl > .value { min-width: 3.2em; text-align: right; }
+button.preview { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; min-height: 44px; min-width: 44px; padding: 0 calc(var(--gap) / 2); cursor: pointer; }
+button.preview:disabled { opacity: 0.4; cursor: default; }
 select, input, textarea, button.btn {
   font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border);
   border-radius: 6px; padding: 0.4em 0.6em;
@@ -371,6 +376,17 @@ const Logic = (() => {
       status_idle: '待機中',
       status_ended: '終了 {time}',
       status_no_wakelock: '画面が消えると止まります',
+      status_audio_failed: '音声を読み込めません',
+      field_name: '名前',
+      field_minutes: '時間(分)',
+      field_divisions: '分割数',
+      field_warn: '予告(秒)',
+      sound_start: '開始の音',
+      sound_warn: '予告の音',
+      sound_split: '分割点の音',
+      sound_end: '終了の音',
+      preview: '試聴',
+      preview_stop: '停止',
       edit_preset: 'プリセットを編集',
       volume: '音量',
       status_storage_unavailable: '保存できません(この画面の間だけ有効)',
@@ -437,6 +453,17 @@ const Logic = (() => {
       status_idle: 'Idle',
       status_ended: 'Ended {time}',
       status_no_wakelock: 'Timer stops if the screen turns off',
+      status_audio_failed: 'Cannot load the sounds',
+      field_name: 'Name',
+      field_minutes: 'Minutes',
+      field_divisions: 'Parts',
+      field_warn: 'Warning (s)',
+      sound_start: 'Start sound',
+      sound_warn: 'Warning sound',
+      sound_split: 'Split sound',
+      sound_end: 'End sound',
+      preview: 'Preview',
+      preview_stop: 'Stop',
       edit_preset: 'Edit preset',
       volume: 'Volume',
       status_storage_unavailable: 'Cannot save (valid only while this screen is open)',
@@ -659,7 +686,8 @@ const Logic = (() => {
   }
 
   // ステータス帯の状態(ドットの状態名と i18n キー)。先に当てはまったものを採る。
-  function statusFor({ running, wakeFailed, storageOk, endedAt }) {
+  function statusFor({ running, wakeFailed, storageOk, endedAt, audioFailed }) {
+    if (audioFailed) return { state: 'error', key: 'status_audio_failed' };
     if (running && wakeFailed) return { state: 'warn', key: 'status_no_wakelock' };
     if (!storageOk) return { state: 'warn', key: 'status_storage_unavailable' };
     if (running) return { state: 'ok', key: 'status_running' };
@@ -757,6 +785,14 @@ const App = (() => {
   let wakeFailed = false;
   let progressKey = '';
   let timerStatusSig = '';
+  let starting = false;    // startTimer が音声の準備を待っている間
+  let startToken = 0;      // stopTimer で進め、待っていた開始を取り消す
+  let audioCtx = null;
+  let audioCompressor = null;
+  let audioBroken = false; // 音声ファイルを読めなかった(以後は代替のビープ)
+  const soundLoads = new Map();   // キー → Promise<AudioBuffer | null>
+  const soundBuffers = new Map(); // キー → 読み込めた AudioBuffer
+  const liveSounds = new Set();   // 鳴っている { stop }
   const tr = (key, params) => Logic.t(settings.lang, key, params);
 
   const $ = (sel) => document.querySelector(sel);
@@ -802,7 +838,7 @@ const App = (() => {
   // 計時と保存のステータスを決める唯一の場所。決まった状態が前回と同じなら触らず、
   // 起動時の読み飛ばし通知などを定期処理で消さない。
   function showTimerStatus() {
-    const { state, key } = Logic.statusFor({ running: isRunning(), wakeFailed, storageOk, endedAt });
+    const { state, key } = Logic.statusFor({ running: isRunning(), wakeFailed, storageOk, endedAt, audioFailed: audioBroken });
     const sig = `${state}/${key}/${key === 'status_ended' ? endedAt : ''}`;
     if (sig === timerStatusSig) return;
     timerStatusSig = sig;
@@ -828,6 +864,7 @@ const App = (() => {
     persist();
     applySettings();
     renderAll();
+    if (data) preloadPreset();
   }
 
   function applyI18n() {
@@ -983,8 +1020,118 @@ const App = (() => {
     showTimerStatus();
   }
 
-  // 出来事の音を鳴らす口。音は次のタスクで足す。
-  function onEvents(fired, elapsedMs) {}
+  // ---- 音 ----
+  function audioContext() {
+    if (audioCtx) return audioCtx;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    try {
+      audioCtx = new Ctor();
+      // 音量 150% 以上でも歪まないよう、全音を 1 つのリミッタ(強い圧縮)に通す。
+      audioCompressor = audioCtx.createDynamicsCompressor();
+      audioCompressor.threshold.value = -3;
+      audioCompressor.knee.value = 0;
+      audioCompressor.ratio.value = 20;
+      audioCompressor.attack.value = 0.002;
+      audioCompressor.release.value = 0.1;
+      audioCompressor.connect(audioCtx.destination);
+    } catch { audioCtx = null; audioCompressor = null; }
+    return audioCtx;
+  }
+
+  function markAudioBroken() {
+    if (audioBroken) return;
+    audioBroken = true;
+    showTimerStatus();
+  }
+
+  // ユーザー操作の中で呼ぶ。resume が済むか 1 秒たつかの早い方で解決し、拒否はしない。
+  async function unlockAudio() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* ignore */ }
+    const ctx = audioContext();
+    if (!ctx || ctx.state === 'running') return;
+    let timer;
+    try {
+      await Promise.race([ctx.resume(), new Promise((resolve) => { timer = setTimeout(resolve, 1000); })]);
+    } catch { /* 鳴らせなければビープに任せる */ } finally { clearTimeout(timer); }
+  }
+
+  function loadSound(key) {
+    if (key === 'none' || !Logic.SOUND_FILES[key]) return Promise.resolve(null);
+    if (soundLoads.has(key)) return soundLoads.get(key);
+    const p = (async () => {
+      const ctx = audioContext();
+      if (!ctx) throw new Error('no audio');
+      const res = await fetch(Logic.SOUND_FILES[key]);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+      soundBuffers.set(key, buf);
+      return buf;
+    })().catch(() => { markAudioBroken(); return null; });
+    soundLoads.set(key, p);
+    return p;
+  }
+
+  function preloadPreset() {
+    const p = currentPreset();
+    for (const k of [p.start, p.warnSound, p.split, p.end]) loadSound(k);
+  }
+
+  // 音を 1 つ鳴らす。{ stop(), onended } を返す(onended は鳴り終わり・停止のどちらでも呼ぶ)。
+  function playSound(key, volume, kind) {
+    if (key === 'none') return null;
+    const ctx = audioContext();
+    if (!ctx) return null;
+    const gain = ctx.createGain();
+    gain.gain.value = Logic.gainFor(volume);
+    gain.connect(audioCompressor);
+    const nodes = [];
+    const buf = soundBuffers.get(key);
+    let last;
+    if (buf) {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(gain);
+      src.start();
+      nodes.push(src);
+      last = src;
+    } else {
+      // 読み込めていない音の代わり: 880 Hz を 0.2 秒。終了のときは 0.3 秒おきに 3 回。
+      const t0 = ctx.currentTime;
+      for (let i = 0; i < (kind === 'end' ? 3 : 1); i++) {
+        const osc = ctx.createOscillator();
+        osc.frequency.value = 880;
+        osc.connect(gain);
+        osc.start(t0 + i * 0.3);
+        osc.stop(t0 + i * 0.3 + 0.2);
+        nodes.push(osc);
+        last = osc;
+      }
+    }
+    const handle = {
+      onended: null,
+      stop() { for (const n of nodes) { try { n.stop(); } catch { /* 停止済み */ } } },
+    };
+    liveSounds.add(handle);
+    last.addEventListener('ended', () => {
+      liveSounds.delete(handle);
+      gain.disconnect();
+      if (handle.onended) handle.onended();
+    });
+    return handle;
+  }
+
+  function stopAllSounds() {
+    for (const h of [...liveSounds]) h.stop();
+  }
+
+  // 出来事の音。elapsedMs は経過(未クランプ)。遅れすぎた出来事は鳴らさない。
+  function onEvents(fired, elapsedMs) {
+    const p = currentPreset();
+    for (const ev of fired) {
+      if (!Logic.isLate(ev, elapsedMs)) playSound(Logic.soundFor(p, ev.kind), p.volume, ev.kind);
+    }
+  }
 
   function tick() {
     const now = Date.now();
@@ -1006,8 +1153,13 @@ const App = (() => {
     renderTimer();
   }
 
-  function startTimer() {
-    if (isRunning()) return;
+  // 音声の準備(最長 1 秒)を待ってから始める。待つ間の二度押しと、待つ間の停止は無視する。
+  async function startTimer() {
+    if (isRunning() || starting) return;
+    starting = true;
+    const token = ++startToken;
+    try { await unlockAudio(); } finally { starting = false; }
+    if (token !== startToken || isRunning()) return;
     timerState = Logic.start(currentPreset(), Date.now());
     endedAt = null;
     awakeUntil = null;
@@ -1018,6 +1170,8 @@ const App = (() => {
   }
 
   function stopTimer() {
+    startToken++;
+    stopAllSounds();
     timerState = Logic.stop();
     endedAt = null;
     awakeUntil = null;
@@ -1082,7 +1236,143 @@ const App = (() => {
     $('#btn-start').textContent = tr(isRunning() ? 'stop' : 'start');
   }
 
+  // ---- プリセット編集シート ----
+  function openEditSheet() {
+    if (isRunning()) return;
+    const index = settings.preset - 1;
+    const p = currentPreset();
+    const SOUND_ROWS = [['start', 'sound_start'], ['warnSound', 'sound_warn'], ['split', 'sound_split'], ['end', 'sound_end']];
+    const f = {};      // 入力欄
+    let err = null;
+    let preview = null; // { btn, handle }
+    let previewSeq = 0;
+
+    const read = () => ({
+      name: f.name.value.trim(),
+      minutes: Number(f.minutes.value),
+      divisions: Number(f.divisions.value),
+      warn: Number(f.warn.value),
+      start: f.start.value,
+      warnSound: f.warnSound.value,
+      split: f.split.value,
+      end: f.end.value,
+      volume: Number(f.volume.value),
+    });
+
+    const stopPreview = () => {
+      previewSeq++;
+      if (!preview) return;
+      const cur = preview;
+      preview = null;
+      if (cur.handle) { cur.handle.onended = null; cur.handle.stop(); }
+      cur.btn.textContent = tr('preview');
+    };
+
+    const startPreview = async (field, btn) => {
+      const same = preview && preview.btn === btn;
+      stopPreview();
+      if (same) return;
+      const seq = previewSeq;
+      const cur = { btn, handle: null };
+      preview = cur;
+      btn.textContent = tr('preview_stop');
+      const key = f[field].value;
+      await unlockAudio();
+      await loadSound(key);
+      if (seq !== previewSeq) return; // 待つ間に止められた、または別の試聴が始まった
+      const handle = playSound(key, Number(f.volume.value), 'preview');
+      if (!handle) { stopPreview(); return; }
+      cur.handle = handle;
+      handle.onended = () => { if (preview === cur) stopPreview(); };
+    };
+
+    const validate = () => {
+      const v = read();
+      const key = Logic.validatePreset(v);
+      err.textContent = key ? tr(key) : '';
+      $('#sheet-ok').disabled = key !== null;
+      f.name.placeholder = key ? '' : Logic.presetName({ ...v, name: '' }, settings.lang);
+      return key === null;
+    };
+
+    const field = (labelKey, id, ctl) => {
+      const row = el('div', 'field');
+      const label = el('label', '', tr(labelKey));
+      label.htmlFor = id;
+      row.append(label, ctl);
+      return row;
+    };
+    const numberInput = (name, value) => {
+      const i = el('input');
+      i.type = 'number';
+      i.inputMode = 'numeric';
+      i.id = `edit-${name}`;
+      i.value = String(value);
+      i.addEventListener('input', validate);
+      f[name] = i;
+      return i;
+    };
+
+    openSheet({
+      title: tr('edit_preset'),
+      build(body) {
+        f.name = el('input');
+        f.name.type = 'text';
+        f.name.id = 'edit-name';
+        f.name.maxLength = 20;
+        f.name.value = p.name;
+        f.name.addEventListener('input', validate);
+        body.append(field('field_name', 'edit-name', f.name));
+        body.append(field('field_minutes', 'edit-minutes', numberInput('minutes', p.minutes)));
+        body.append(field('field_divisions', 'edit-divisions', numberInput('divisions', p.divisions)));
+        body.append(field('field_warn', 'edit-warn', numberInput('warn', p.warn)));
+
+        const vol = el('input');
+        vol.type = 'range';
+        vol.min = '0'; vol.max = '200'; vol.step = '5';
+        vol.id = 'edit-volume';
+        vol.value = String(p.volume);
+        const volValue = el('span', 'value', `${p.volume}%`);
+        vol.addEventListener('input', () => { volValue.textContent = `${vol.value}%`; });
+        f.volume = vol;
+        const volCtl = el('div', 'ctl');
+        volCtl.append(vol, volValue);
+        body.append(field('volume', 'edit-volume', volCtl));
+
+        for (const [name, labelKey] of SOUND_ROWS) {
+          const sel = el('select');
+          sel.id = `edit-${name}`;
+          for (const k of Logic.SOUND_KEYS) {
+            const o = el('option', '', Logic.soundLabel(k, settings.lang));
+            o.value = k;
+            sel.appendChild(o);
+          }
+          sel.value = p[name];
+          const btn = el('button', 'preview', tr('preview'));
+          btn.type = 'button';
+          btn.disabled = sel.value === 'none';
+          btn.addEventListener('click', () => startPreview(name, btn));
+          sel.addEventListener('change', () => {
+            if (preview && preview.btn === btn) stopPreview();
+            btn.disabled = sel.value === 'none';
+          });
+          f[name] = sel;
+          const ctl = el('div', 'ctl');
+          ctl.append(sel, btn);
+          body.append(field(labelKey, sel.id, ctl));
+        }
+        err = el('div', 'sheet-error');
+        body.append(err);
+        validate();
+      },
+      validate,
+      onOk() { stopPreview(); savePreset(index, read()); },
+      onCancel() { stopPreview(); },
+    });
+  }
+
   function bindTimer() {
+    $('#btn-edit').addEventListener('click', openEditSheet);
     $('#btn-start').addEventListener('click', () => { if (isRunning()) stopTimer(); else startTimer(); });
     $('#volume').addEventListener('input', (ev) => {
       savePreset(settings.preset - 1, { ...currentPreset(), volume: Number(ev.target.value) });
@@ -1187,6 +1477,7 @@ const App = (() => {
     saveData();
     renderAll();
     syncDataText();
+    preloadPreset();
   }
 
   // ---- クリップボード ----
@@ -1258,6 +1549,7 @@ const App = (() => {
     persist();
     applySettings();
     renderAll();
+    if (data) preloadPreset();
   }
 
   function renderAbout() {
@@ -1322,6 +1614,7 @@ const App = (() => {
     const initialTab = new URLSearchParams(location.search).get('tab');
     switchTab(TABS.includes(initialTab) ? initialTab : 'timer');
     renderAll();
+    preloadPreset();
     tickClock();
     setInterval(tickClock, 1000);
     document.addEventListener('visibilitychange', onVisibility);

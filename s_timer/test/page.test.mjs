@@ -151,3 +151,14 @@ test('error state has a red dot and message colour', () => {
   assert.match(src, /#status-dot\[data-state="error"\] \{ background: var\(--error\); \}/);
   assert.match(src, /#status-message\[data-state="error"\] \{ color: var\(--error\); \}/);
 });
+
+test('sound files are fetched only through SOUND_FILES', () => {
+  const calls = [...src.matchAll(/fetch\(([^)]*)\)/g)].map((m) => m[1].trim());
+  assert.ok(calls.length >= 1);
+  for (const c of calls) assert.match(c, /^Logic\.SOUND_FILES\[/, c);
+  assert.doesNotMatch(src, /new Audio\(|<audio/);
+});
+test('audio graph has gain and compressor', () => {
+  assert.match(src, /createGain\(\)/); assert.match(src, /createDynamicsCompressor\(\)/);
+  assert.match(src, /decodeAudioData/);
+});
