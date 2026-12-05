@@ -15,19 +15,29 @@ test('no external resources and no innerHTML', () => {
     assert.match(m[0], /href="(manifest\.webmanifest|icons\/[\w.-]+\.png)"/, m[0]);
   }
   assert.doesNotMatch(src, /<script\s[^>]*src=/);
-  assert.doesNotMatch(src, /https?:\/\/(?!github\.com\/ytx\/simplePages)/);
+  // 許す URL は GitHub のリポジトリと、共有用に文字として持つこのページ自身の公開 URL だけ(どちらも読み込みには使わない)。
+  assert.doesNotMatch(src, /https?:\/\/(?!github\.com\/ytx\/simplePages|ytx\.github\.io\/simplePages\/s_timer\/')/);
   assert.doesNotMatch(src, /innerHTML/);
 });
 
 test('no emoji and no bold', () => {
   assert.doesNotMatch(src, /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
-  assert.doesNotMatch(src, /font-weight:\s*(bold|[5-9]00)/);
+  // 太字は経過時間(同梱書体の 700)の 1 か所だけ。@font-face の宣言は数えない。
+  const css = src.replace(/@font-face\s*\{[^}]*\}/g, '');
+  const bold = css.match(/[^{}]*\{[^{}]*font-weight:\s*(bold|[5-9]00)[^{}]*\}/g) || [];
+  assert.equal(bold.length, 1);
+  assert.match(bold[0], /^\s*#elapsed \{/);
   assert.doesNotMatch(src, /<(b|strong)[\s>]/);
 });
 
-test('no font faces and no fonts directory', () => {
-  assert.doesNotMatch(src, /@font-face/);
-  assert.ok(!existsSync(fileURLToPath(new URL('../fonts', import.meta.url))));
+test('font faces reference files that exist', () => {
+  assert.equal((src.match(/@font-face/g) || []).length, 124);
+  const urls = [...new Set([...src.matchAll(/url\((fonts\/zen-maru-gothic\/zmg-[47]00-\d{3}\.woff2)\)/g)].map((m) => m[1]))];
+  assert.equal(urls.length, 124);
+  for (const u of urls) assert.ok(existsSync(fileURLToPath(new URL('../' + u, import.meta.url))), u);
+  assert.ok(existsSync(fileURLToPath(new URL('../fonts/zen-maru-gothic/OFL.txt', import.meta.url))));
+  assert.match(src, /--font: 'Zen Maru Gothic'/);
+  assert.match(src, /credit_font/);
 });
 
 test('script ids and top-level names', () => {
@@ -52,6 +62,18 @@ test('tab bar has exactly two tabs', () => {
   assert.deepEqual([...src.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ['timer', 'settings']);
   assert.match(src, /<button class="tab"[^>]*data-tab="timer"[^>]*><svg[^>]*><use href="#icon-timer"/);
   assert.match(src, /<symbol id="icon-timer"/);
+});
+
+test('share button sits after the tabs and opens a dialog with a static QR code', () => {
+  const nav = src.match(/<nav id="tabbar">([\s\S]*?)<\/nav>/)[1];
+  assert.ok(nav.indexOf('id="btn-share"') > nav.indexOf('data-tab="settings"'));
+  const btn = nav.match(/<button id="btn-share"[^>]*>/)[0];
+  assert.doesNotMatch(btn, /data-tab|role="tab"/);
+  const dlg = src.match(/<dialog id="share"[\s\S]*?<\/dialog>/)[0];
+  assert.match(dlg, /<svg id="share-qr" viewBox="0 0 37 37"[^>]*shape-rendering="crispEdges"/);
+  assert.match(dlg, /<rect width="37" height="37" fill="#fff"\/><path fill="#000" d="M[\dMhvz -]+"\/>/);
+  assert.match(dlg, /id="share-url"/);
+  assert.match(ui[1], /const SHARE_URL = 'https:\/\/ytx\.github\.io\/simplePages\/s_timer\/';/);
 });
 
 test('toolbar has theme, zoom, lang, help and settings only', () => {
@@ -139,7 +161,7 @@ test('app-logic script parses', () => {
 });
 
 test('timer tab elements exist', () => {
-  for (const id of ['preset-tabs', 'elapsed', 'total', 'progress', 'segment', 'preset-summary', 'btn-edit', 'volume', 'volume-value', 'btn-start'])
+  for (const id of ['preset-tabs', 'elapsed', 'total', 'progress', 'btn-edit', 'btn-start'])
     assert.match(src, new RegExp(`id="${id}"`), id);
 });
 
@@ -196,7 +218,17 @@ test('unreferenced midsleep leftovers are gone, dark accent is teal', () => {
   assert.equal((src.match(/--accent: #5eead4;/g) || []).length, 2);
   for (const m of src.matchAll(/<symbol id="(icon-[\w-]+)"/g)) assert.ok(src.includes(`#${m[1]}`), m[1]);
 });
-test('the volume slider unlocks audio and the elapsed size is capped by the width', () => {
-  assert.match(ui[1], /\$\('#volume'\)\.addEventListener\('input', \(ev\) => \{\s*unlockAudio\(\);/);
-  assert.match(src, /--fs-elapsed: min\(calc\(min\(24vw, 160px, 13dvh\) \* var\(--zoom\)\), 26vw\);/);
+test('timer tab shows only presets, edit, the timer block and start', () => {
+  const pane = src.match(/<section class="tab-pane active" id="tab-timer">([\s\S]*?)<\/section>/)[1];
+  assert.doesNotMatch(pane, /preset-summary|id="segment"|id="volume"/);
+  const row = pane.match(/<div class="preset-row">([\s\S]*?)<\/div>\s*<div class="timer-main">/)[1];
+  assert.ok(row.indexOf('id="btn-edit"') > row.indexOf('id="preset-tabs"'));
+  assert.match(pane, /<div class="timer-main">\s*<div id="elapsed">[\s\S]*id="total"[\s\S]*id="progress"/);
+  assert.doesNotMatch(src, /presetSummary|segmentAt|segment_of|sum_join/);
+});
+test('elapsed size is capped by width and height, with a smaller size for six characters', () => {
+  assert.match(src, /--fs-elapsed: min\(calc\(min\([^;]*dvh\) \* var\(--zoom\)\), [\d.]+vw\);/);
+  assert.match(src, /--fs-elapsed-long: min\(calc\(min\([^;]*dvh\) \* var\(--zoom\)\), [\d.]+vw\);/);
+  assert.match(src, /#elapsed\.long \{ font-size: var\(--fs-elapsed-long\); \}/);
+  assert.match(ui[1], /classList\.toggle\('long', totalMs >= 6000000\)/);
 });

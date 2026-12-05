@@ -66,13 +66,9 @@ test('validatePreset', () => {
 });
 
 test('names, summaries and sound labels', () => {
-  assert.equal(Logic.presetName(D[0], 'ja'), '10分 2分割'); assert.equal(Logic.presetName(D[1], 'ja'), '10分');
-  assert.equal(Logic.presetName(D[0], 'en'), '10 min ÷2'); assert.equal(Logic.presetName(D[1], 'en'), '10 min');
+  assert.equal(Logic.presetName(D[0], 'ja'), '10分/2'); assert.equal(Logic.presetName(D[1], 'ja'), '10分');
+  assert.equal(Logic.presetName(D[0], 'en'), '10 min/2'); assert.equal(Logic.presetName(D[1], 'en'), '10 min');
   assert.equal(Logic.presetName({ ...D[0], name: '課題' }, 'ja'), '課題');
-  assert.equal(Logic.presetSummary(D[0], 'ja'), '10分 ・ 2分割 ・ 予告30秒');
-  assert.equal(Logic.presetSummary({ ...D[1], warn: 0 }, 'ja'), '10分 ・ 分割なし ・ 予告なし');
-  assert.equal(Logic.presetSummary(D[0], 'en'), '10 min · ÷2 · warn 30 s');
-  assert.equal(Logic.presetSummary({ ...D[1], warn: 0 }, 'en'), '10 min · no split · no warning');
   assert.equal(Logic.soundLabel('none', 'ja'), 'なし'); assert.equal(Logic.soundLabel('sound1-2', 'ja'), '予鈴 2');
   assert.equal(Logic.soundLabel('sound2-3', 'ja'), '終了 3'); assert.equal(Logic.soundLabel('none', 'en'), 'None');
   assert.equal(Logic.soundLabel('sound3-1', 'en'), 'Tick 1');

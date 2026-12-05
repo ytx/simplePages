@@ -1,6 +1,7 @@
 # s_timer ページ 設計書
 
 日付: 2026-12-05
+改訂: 2026-12-05 実機試用後の画面変更(表記、編集ボタンの位置、表示項目の削減、書体、共有)
 対象: `s_timer/index.html`、`s_timer/audio/`、`s_timer/icons/`、`s_timer/manifest.webmanifest`、`s_timer/test/`、`s_timer/README.md`
 分類: スマートフォン向け(`docs/conventions.md` 2 章の共通規約と 3.3 節の付帯事項を適用。`midsleep/` を起点にする)
 
@@ -49,6 +50,7 @@
 ```
 s_timer/
   index.html
+  fonts/zen-maru-gothic/                midsleep/fonts/ と同じもの(woff2 124 本と OFL.txt)
   audio/sound1-1.wav … sound3-3.wav   l_timer/audio/ の 9 本をそのままコピー(約 6.5 MB)
   icons/icon-192.png icon-512.png apple-touch-icon.png
   manifest.webmanifest
@@ -56,7 +58,7 @@ s_timer/
   README.md
 ```
 
-- 書体は同梱しない(システムフォントスタックのみ)。`midsleep` からコピーした `fonts/` と `@font-face` は削除する。【設計者の判断: 音が主役のページで、音声だけで 6.5 MB あるため】
+- 書体は `midsleep` と同じ Zen Maru Gothic を `fonts/zen-maru-gothic/` に同梱する(ウェイト 400 の全分割と 700 の数字分割、2.2 MB、`OFL.txt` つき。利用者の指定。当初は同梱しない方針だった)。太字は経過時間(`#elapsed`、700)の 1 か所だけに使う。
 - アイコンは `midsleep` と同じ作り方で、このページ用の絵柄(等分された円または帯)にする。絵柄は実装者に任せる。
 
 ## 画面
@@ -67,33 +69,38 @@ s_timer/
 ┌──────────────────────────┐
 │ 等分タイマー        ? ☾ − + あ │  header#toolbar(btn-help を含む)
 │                          │
-│ [10分 2分割][10分][6分 3分割] │  #preset-tabs プリセット選択
+│ [10分/2][10分][6分/3]  ✎ │  #preset-tabs と #btn-edit
 │                          │
-│          4:12            │  #elapsed 経過時間
-│         / 10:00          │  #total
+│                          │
+│         4:12             │  #elapsed 経過時間(中央に大きく)
+│        / 10:00           │  #total
 │ ████████░░▏░░░░░░░░░░▏ │  #progress 区切りと予告位置に印
-│        区間 1 / 2          │  #segment
 │                          │
-│  10分 ・ 2分割 ・ 予告30秒   ✎ │  #preset-summary と #btn-edit
-│  🔊 ━━━━━●━━━  100%      │  #volume(選択中プリセットの音量)
 │                          │
 │   ┌──────────────────┐   │
 │   │     スタート      │   │  #btn-start(計時中は「停止」)
 │   └──────────────────┘   │
 │      ● 01:23 待機中       │  footer#status-bar
 ├──────────────────────────┤
-│   タイマー    │    設定    │  nav#tabbar
+│  タイマー  │  設定  │  共有  │  nav#tabbar(共有はタブではなくボタン)
 └──────────────────────────┘
 ```
 
-- **経過時間で表示する**(残り時間ではない)。「5 分」「10 分」という区切りの感覚と合わせる。`m:ss`、等幅数字。大きさは画面幅に追従させ `--zoom` を掛ける。
-- **`#progress`** は横帯。経過分を塗り、分割点に区切り線、予告位置に小さな印を置く。動的に作るなら `createElementNS` か `div` の幅指定。
-- **`#segment`** は「区間 {i} / {n}」。分割数 1 のときは出さない(高さは確保する)。
-- **`#preset-tabs`** は 3 つのボタン。選択中を強調する。名前が長いときは省略記号で切る。
-- **`#btn-start`** は画面下寄りの大きなボタン(高さ 72px 以上 × `--zoom`)。待機中「スタート」、計時中「停止」。
-- **計時中**はプリセットの切り替え(`#preset-tabs`)と編集(`#btn-edit`)を無効にする。音量(`#volume`)は計時中も動かせる。タブの切り替えは計時中もでき、計時は続く。
+- **経過時間で表示する**(残り時間ではない)。「5 分」「10 分」という区切りの感覚と合わせる。`m:ss`、等幅数字、同梱書体のウェイト 700。プリセットの行とスタートボタンの間で、経過時間・全体の長さ・進行バーのまとまりを上下中央に置く。
+- **経過時間の大きさ**は画面幅と高さに追従させ `--zoom` を掛ける。通常(5 文字まで、`99:59`)は `--fs-elapsed`、全体が 100 分以上(6 文字、`180:00` まで)のときは `#elapsed.long` で `--fs-elapsed-long` に下げる。どちらも幅 375px・390px、拡大率 50 / 100 / 200 で表示領域からはみ出さず、375×550 でもスタートボタンがスクロールなしで見える(実測で確認)。
+- **`#progress`** は横帯。経過分を塗り、分割点に区切り線、予告位置に小さな印を置く。
+- **`#preset-tabs`** は 3 つのボタン。選択中を強調する。名前が長いときは省略記号で切る。その右に編集ボタン `#btn-edit`(鉛筆)。
+- **`#btn-start`** は画面下の大きなボタン(高さ 72px 以上 × `--zoom`)。待機中「スタート」、計時中「停止」。
+- **計時中**はプリセットの切り替え(`#preset-tabs`)と編集(`#btn-edit`)を無効にする。タブの切り替えは計時中もでき、計時は続く。
 - **終了後**は待機に戻り、経過表示は `0:00` に戻す。ステータス帯に「終了 HH:MM」を出す(次にスタートするまで)。
-- ステータス帯のメッセージ: 待機中 / 計時中 / 終了 HH:MM / 音声を読み込めません(赤) / 画面が消えると止まります(黄。画面を消さない機能が使えないとき) / 保存できません(黄)。
+- プリセットの内容の要約、現在の区間、音量スライダーはタイマー画面に出さない(実機試用後に削除。音量は編集シートで変える)。
+- ステータス帯のメッセージ: 待機中 / 計時中 / 終了 HH:MM / 音声を読み込めません(赤) / 音が止まっています。画面をタップしてください(赤。計時中に音の仕組みが止まったとき) / 画面が消えると止まります(黄。計時中に画面を消さない機能が使えないとき) / 保存できません(黄)。
+
+### 共有(`#btn-share`、`dialog#share`)
+
+タブバーの右端に「共有」ボタンを置く(タブではない。選択状態を持たない)。押すとモーダルを開き、このページの公開 URL `https://ytx.github.io/simplePages/s_timer/`(定数 `SHARE_URL`)の QR コードと URL の文字を出す。×・Esc・外側のタップで閉じる。計時中も開け、計時は続く。
+
+QR コードは index.html に埋め込んだ静的な SVG(version 3、誤り訂正レベル M、周囲 4 モジュールの余白。テーマによらず白地に黒)。ページ内に生成コードは持たない(`l_timer` と同じ方式)。URL を変えるときは SVG も作り直し、読み取って確かめる。
 
 ### ヘルプ(`btn-help`、`dialog#help`)
 
@@ -121,7 +128,7 @@ s_timer/
 
 | 項目 | 型・範囲 | 説明 |
 |---|---|---|
-| `name` | 文字列、20 文字まで | 空なら中身から自動で作る: ja「10分 2分割」(分割 1 は「10分」)、en「10 min ÷2」(分割 1 は「10 min」) |
+| `name` | 文字列、20 文字まで | 空なら中身から自動で作る: ja「10分/2」(分割 1 は「10分」)、en「10 min/2」(分割 1 は「10 min」) |
 | `minutes` | 整数 1〜180 | 全体の時間(分) |
 | `divisions` | 整数 1〜12 | 等分する数。1 は分割なし |
 | `warn` | 整数 0〜600 | 予告を何秒前に鳴らすか。0 は予告なし |
@@ -144,10 +151,6 @@ s_timer/
 - **試聴**は、その行で選択中の音を、シート上の音量スライダーの現在値で 1 回鳴らす。鳴っている間にもう一度押す・別の試聴を押す・シートを閉じると止まる。「なし」の行は試聴ボタンを無効にする。
 - OK で保存してタイマー画面に反映、キャンセルで破棄(試聴のために変えた音量も元に戻る)。
 
-### タイマー画面の音量(`#volume`)
-
-選択中プリセットの `volume` を直接変える(0〜200、刻み 5)。動かすたびに保存する。計時中に動かすと、次に鳴る音から反映する。【設計者の判断: 体育館で鳴らしてみて足りないとき、停止せずに調整できるようにするため。編集シートの音量と同じ値】
-
 ## 設定
 
 localStorage `simplePages.s_timer` に `{ version: 1, settings }`。
@@ -163,14 +166,14 @@ localStorage `simplePages.s_timer` に `{ version: 1, settings }`。
 - 全キーが表示専用なので `DISPLAY_ONLY_KEYS` に全部入れる。`refresh()` は再描画。
 - 設定タブのセクションは 表示 / タイマー(`data-section="timer"`)/ データ / About。タイマーには「終了後に画面を消さない時間(分)」(number)だけを置く。プリセットはタイマー画面で編集するので設定タブには置かない。【`keepAwake` をプリセットごとではなく全体の設定にしたのは設計者の判断】
 - データ: `{ version, settings, data }` を 1 つの JSON で書き出し・読み込み(`parseImportAll`)。全消去は設定とプリセットを既定に戻す。計時中の読み込み・全消去は、先に計時を停止する。
-- About のクレジット: Material Icons、効果音(`sound1-1` `sound2-1` `sound3-1` は mixkit.co、Mixkit License。他の 6 本は生成音)。
+- About のクレジット: Material Icons、書体(Zen Maru Gothic、SIL Open Font License 1.1)、効果音(`sound1-1` `sound2-1` `sound3-1` は mixkit.co、Mixkit License。他の 6 本は生成音)。
 
 ## Logic(純粋関数、テスト対象)
 
 共通の `resolveSettings` / `fixupSettings` / `t` / `I18N` / `parseImportAll` に加えて:
 
 - `SOUND_FILES`: キー → 相対パス(`'sound1-1': 'audio/sound1-1.wav'` …)。`SOUND_KEYS` は `['none', …9 音]`。
-- `DEFAULT_PRESETS`、`normalizeData(raw)`、`normalizePreset(raw, fallback)`、`validatePreset(p)`(エラーの i18n キーか `null`)、`presetName(p, lang)`、`presetSummary(p, lang)`(「10分 ・ 2分割 ・ 予告30秒」。予告 0 は「予告なし」)。
+- `DEFAULT_PRESETS`、`normalizeData(raw)`、`normalizePreset(raw, fallback)`、`validatePreset(p)`(エラーの i18n キーか `null`)、`presetName(p, lang)`。
 - `buildSchedule(p)`: 出来事の配列 `[{ atMs, kind, segment }]` を時刻順に返す。`kind` は `start` / `warn` / `split` / `end`。
   - 分割点 `i`(1 〜 n−1)は `round(minutes * 60 * i / n)` 秒。終了は `minutes * 60` 秒。
   - `warn > 0` のとき、各分割点と終了の `warn` 秒前に `warn` を置く(分割点の予告と終了の予告は同じ `kind`、同じ音)。
@@ -179,7 +182,7 @@ localStorage `simplePages.s_timer` に `{ version: 1, settings }`。
   - `start(preset, now)` → running。`stop(s)` → idle。
   - `advance(s, now)` → `{ state, fired }`。`fired` は前回から今回までに時刻を過ぎた出来事。`end` を過ぎたら `state.phase` は idle。
   - `keepAwakeUntil(endedAt, minutes)`: 終了後に画面を消さない期限(エポック ms)。0 分は `null`。
-  - `elapsedMs(s, now)`(0 〜 全体でクランプ)、`segmentAt(p, elapsedMs)`(1 始まりの区間番号)、`formatElapsed(ms)`(`m:ss`、切り捨て)。
+  - `elapsedMs(s, now)`(0 〜 全体でクランプ)、`formatElapsed(ms)`(`m:ss`、切り捨て)。
 - `soundFor(preset, kind)`: 出来事に対応する音キー(`none` を含む)。
 - `gainFor(volume)`: 0〜200 → 0.0〜2.0。
 
@@ -193,7 +196,7 @@ localStorage `simplePages.s_timer` に `{ version: 1, settings }`。
 
 ### 音(Web Audio API)
 
-- `AudioContext` を 1 つ持ち、最初のユーザー操作(スタート、試聴、音量操作)で生成・`resume()` する。
+- `AudioContext` を 1 つ持ち、最初のユーザー操作(スタート、試聴)で `resume()` する。
 - 経路は `AudioBufferSourceNode → GainNode(gainFor(volume))→ DynamicsCompressorNode → destination`。コンプレッサーは 100% 超の増幅で音が割れるのを抑えるためのリミッターとして置く(設定値は実装者に任せる)。
 - wav は `fetch(SOUND_FILES[key])` → `decodeAudioData` で `AudioBuffer` にして、キーごとにキャッシュする。`fetch` に渡すパスは `SOUND_FILES` の値だけ。
   - 読み込む時機: 起動時とプリセットの選択・保存時に、選択中プリセットが使う音を読み込む。試聴は押したときに読み込む。
@@ -219,8 +222,8 @@ localStorage `simplePages.s_timer` に `{ version: 1, settings }`。
 ## テスト(`s_timer/test/`)
 
 - `logic.test.mjs`: 共通ヘルパー(設定の解決、i18n の ja/en キー一致、`parseImportAll`)。
-- `preset.test.mjs`: `normalizeData`(3 件に揃える、型違い、範囲外、未知の音キー、`warn` が区間以上なら 0)、`validatePreset`、`presetName` / `presetSummary`(ja/en、分割 1、予告 0)。
-- `schedule.test.mjs`: `buildSchedule`(10 分・2 分割・予告 30 秒 → 0 / 270 / 300 / 570 / 600 秒、10 分・3 分割 → 200 / 400 秒、分割 1、予告 0、順序)、`start` / `stop` / `advance`(またいだ出来事が `fired` に入る、複数またぎ、`end` で idle)、`keepAwakeUntil(endedAt, minutes)`(0 は `null`)、`elapsedMs` のクランプ、`segmentAt` の境界、`formatElapsed`、`soundFor`、`gainFor`。
+- `preset.test.mjs`: `normalizeData`(3 件に揃える、型違い、範囲外、未知の音キー、`warn` が区間以上なら 0)、`validatePreset`、`presetName`(ja/en、分割 1)。
+- `schedule.test.mjs`: `buildSchedule`(10 分・2 分割・予告 30 秒 → 0 / 270 / 300 / 570 / 600 秒、10 分・3 分割 → 200 / 400 秒、分割 1、予告 0、順序)、`start` / `stop` / `advance`(またいだ出来事が `fired` に入る、複数またぎ、`end` で idle)、`keepAwakeUntil(endedAt, minutes)`(0 は `null`)、`elapsedMs` のクランプ、`formatElapsed`、`soundFor`、`gainFor`。
 - `audio.test.mjs`: `SOUND_FILES` の各ファイルが存在し、先頭 4 バイトが `RIFF`。
 - `page.test.mjs`: 規約 2.10 節の静的検査(外部リソースなし、`innerHTML` なし、絵文字なし、太字なし、必要な id と `data-section` の存在と順序、i18n、`tr('…')` キー、構文解析、同梱ファイルの存在)。
 - `node --test s_timer/test/*.test.mjs`。ネットワーク不要。TDD で進める。
@@ -231,7 +234,6 @@ localStorage `simplePages.s_timer` に `{ version: 1, settings }`。
 - 10 分のプリセットで、触らずに置いて画面が消えずに最後まで鳴る。終了後も設定した時間は画面が消えず、その後は端末の自動ロックで消える。停止ボタンで止めたときはすぐ自動ロックに戻る。
 - 既定のプリセットでスタートを押すと、すぐ開始の音が鳴る。
 - 編集シートで各音を試聴でき、音量スライダーを動かすと試聴の大きさが変わる(iPhone でも変わる)。150% で音が割れない。
-- 計時中にタイマー画面の音量を動かすと、次の音から変わる。
 - 計時中はプリセットの切り替えと編集ができない。停止で音が止まり待機に戻る。
 - 計時中に別アプリへ切り替えて戻ると、経過時間が進んでおり、過ぎた音がまとめて鳴らない。
 - `audio/` を一時的にリネームするとステータスが赤になり、ビープで鳴る。

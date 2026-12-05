@@ -52,8 +52,6 @@ test('elapsed, segment, format, sound, gain', () => {
   const s = Logic.start(D[0], 1000);
   assert.equal(Logic.elapsedMs(s, 500), 0); assert.equal(Logic.elapsedMs(s, 1000 + 999999), 600000);
   assert.equal(Logic.elapsedMs({ phase: 'idle' }, 9), 0);
-  assert.equal(Logic.segmentAt(D[0], 0), 1); assert.equal(Logic.segmentAt(D[0], 299999), 1);
-  assert.equal(Logic.segmentAt(D[0], 300000), 2); assert.equal(Logic.segmentAt(D[0], 600000), 2);
   assert.equal(Logic.formatElapsed(0), '0:00'); assert.equal(Logic.formatElapsed(299999), '4:59');
   assert.equal(Logic.formatElapsed(600000), '10:00'); assert.equal(Logic.formatElapsed(10800000), '180:00');
   assert.equal(Logic.soundFor(D[0], 'warn'), 'sound1-1'); assert.equal(Logic.soundFor(D[0], 'start'), 'sound3-2');
