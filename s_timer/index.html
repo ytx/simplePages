@@ -28,7 +28,7 @@
   --fs-base: calc(clamp(16px, 1.2vw, 20px) * var(--zoom));
   --fs-small: calc(var(--fs-base) * 0.8);
   --fs-large: calc(var(--fs-base) * 1.6);
-  --fs-elapsed: calc(min(24vw, 160px) * var(--zoom));
+  --fs-elapsed: min(calc(min(24vw, 160px) * var(--zoom)), 20vw);
   --progress-h: calc(14px * var(--zoom));
   --start-h: calc(72px * var(--zoom));
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -39,12 +39,12 @@ html[data-theme="dark"] {
   --fg: #e8e9f0;
   --fg-muted: #9b9fb2;
   --border: #2e3040;
-  --accent: #8c9bf5;
+  --accent: #5eead4;
   --on-accent: #13141b;
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) {
-    --bg: #13141b; --bg-panel: #1c1e28; --fg: #e8e9f0; --fg-muted: #9b9fb2; --border: #2e3040; --accent: #8c9bf5; --on-accent: #13141b;
+    --bg: #13141b; --bg-panel: #1c1e28; --fg: #e8e9f0; --fg-muted: #9b9fb2; --border: #2e3040; --accent: #5eead4; --on-accent: #13141b;
   }
 }
 * { box-sizing: border-box; }
@@ -140,8 +140,6 @@ button.btn.danger { color: var(--error); }
 button.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 button.btn[hidden] { display: none; }
 #sheet-ok:disabled { opacity: 0.4; cursor: default; }
-.seg-row { display: flex; flex-direction: column; gap: calc(var(--gap) / 4); margin-bottom: calc(var(--gap) / 2); }
-.seg-group { display: flex; gap: calc(var(--gap) / 2); margin-bottom: calc(var(--gap) / 2); }
 button.seg { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; min-height: 44px; padding: 0 var(--gap); cursor: pointer; }
 button.seg[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .row { display: flex; gap: var(--gap); flex-wrap: wrap; align-items: center; }
@@ -155,6 +153,13 @@ button.seg[aria-pressed="true"] { background: var(--accent); border-color: var(-
 #preset-tabs { display: flex; gap: calc(var(--gap) / 2); }
 #preset-tabs button.seg { flex: 1 1 0; min-width: 0; padding: 0 calc(var(--gap) / 2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.seg:disabled { opacity: 0.4; cursor: default; }
+dialog#help { background: var(--bg-panel); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); width: min(92vw, 28em); max-height: 85vh; overflow: auto; padding: 0 var(--gap) var(--gap); display: none; }
+dialog#help[open] { display: block; }
+dialog#help::backdrop { background: rgba(0,0,0,0.5); }
+.help-head { position: sticky; top: 0; background: var(--bg-panel); display: flex; align-items: center; gap: var(--gap); padding: var(--gap) 0 calc(var(--gap) / 2); border-bottom: 1px solid var(--border); }
+.help-head h2 { flex: 1; margin: 0; font-size: var(--fs-base); font-weight: 400; }
+.help-body ol { padding-left: 1.4em; }
+.help-body li { line-height: 1.6; margin: 0 0 calc(var(--gap) / 2); }
 #elapsed { text-align: center; font-size: var(--fs-elapsed); line-height: 1.1; margin-top: var(--gap); }
 #total { text-align: center; color: var(--fg-muted); font-size: var(--fs-large); margin-top: calc(var(--gap) * -0.5); }
 #progress { position: relative; height: var(--progress-h); border-radius: var(--progress-h); background: var(--bg-panel); border: 1px solid var(--border); overflow: hidden; flex: none; }
@@ -180,10 +185,7 @@ button.seg:disabled { opacity: 0.4; cursor: default; }
   <symbol id="icon-translate" viewBox="0 0 24 24"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></symbol>
   <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M19.4 13a7.9 7.9 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a8 8 0 0 0-1.7-1L15 3.3H9l-.3 2.6a8 8 0 0 0-1.7 1l-2.5-1-2 3.5L4.6 11a7.9 7.9 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a8 8 0 0 0 1.7 1l.3 2.6h6l.3-2.6a8 8 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></symbol>
   <symbol id="icon-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
-  <symbol id="icon-add" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></symbol>
-  <symbol id="icon-copy" viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></symbol>
-  <symbol id="icon-chevron-left" viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></symbol>
-  <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
+  <symbol id="icon-help" viewBox="0 0 24 24"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></symbol>
   <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
   <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></symbol>
  <symbol id="icon-timer" viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></symbol>
@@ -193,6 +195,7 @@ button.seg:disabled { opacity: 0.4; cursor: default; }
   <button id="btn-zoom-out" class="icon-btn" type="button" data-i18n-label="zoom_out"><svg aria-hidden="true"><use href="#icon-zoom-out"></use></svg></button>
   <button id="btn-zoom-in" class="icon-btn" type="button" data-i18n-label="zoom_in"><svg aria-hidden="true"><use href="#icon-zoom-in"></use></svg></button>
   <button id="btn-lang" class="icon-btn" type="button" data-i18n-label="toggle_lang"><svg aria-hidden="true"><use href="#icon-translate"></use></svg></button>
+  <button id="btn-help" class="icon-btn" type="button" data-i18n-label="help"><svg aria-hidden="true"><use href="#icon-help"></use></svg></button>
   <button id="btn-settings" class="icon-btn" type="button" data-i18n-label="settings"><svg aria-hidden="true"><use href="#icon-settings"></use></svg></button>
 </header>
 <main id="content">
@@ -217,9 +220,32 @@ button.seg:disabled { opacity: 0.4; cursor: default; }
   <section class="tab-pane" id="tab-settings">
     <details class="settings-section" data-section="display" open>
       <summary data-i18n="section_display"></summary>
+      <div class="field">
+        <label for="set-theme" data-i18n="field_theme"></label>
+        <select id="set-theme" data-setting="theme">
+          <option value="auto" data-i18n="theme_auto"></option>
+          <option value="light" data-i18n="theme_light"></option>
+          <option value="dark" data-i18n="theme_dark"></option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-lang" data-i18n="field_lang"></label>
+        <select id="set-lang" data-setting="lang">
+          <option value="ja">日本語</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-zoom" data-i18n="field_zoom"></label>
+        <input id="set-zoom" type="number" min="50" max="200" step="10" inputmode="numeric" data-setting="zoom">
+      </div>
     </details>
     <details class="settings-section" data-section="timer">
       <summary data-i18n="section_timer"></summary>
+      <div class="field">
+        <label for="set-keepAwake" data-i18n="keep_awake"></label>
+        <input id="set-keepAwake" type="number" min="0" max="60" inputmode="numeric" data-setting="keepAwake">
+      </div>
     </details>
     <details class="settings-section" data-section="data">
       <summary data-i18n="tab_data"></summary>
@@ -280,6 +306,17 @@ button.seg:disabled { opacity: 0.4; cursor: default; }
       <button id="sheet-ok" class="btn" type="submit" value="ok" data-i18n="save"></button>
     </div>
   </form>
+</dialog>
+<dialog id="help">
+  <div class="help-head"><h2 data-i18n="help_title"></h2><button id="help-close" class="icon-btn" type="button" data-i18n-label="close"><svg aria-hidden="true"><use href="#icon-close"></use></svg></button></div>
+  <div class="help-body">
+    <ol>
+      <li data-i18n="help_1"></li>
+      <li data-i18n="help_2"></li>
+      <li data-i18n="help_3"></li>
+      <li data-i18n="help_4"></li>
+    </ol>
+  </div>
 </dialog>
 <script id="app-logic">
 const Logic = (() => {
@@ -368,7 +405,6 @@ const Logic = (() => {
       section_timer: 'タイマー',
       tab_data: 'データ',
       tab_about: 'About',
-      status_saved: '保存済み',
       segment_of: '区間 {i} / {n}',
       start: 'スタート',
       stop: '停止',
@@ -404,16 +440,31 @@ const Logic = (() => {
       data_hint: '現在の設定とデータ(JSON)。編集して「テキストから読み込む」で反映できます。読み込むと該当部分は置き換わります。',
       confirm_import_replace: '現在の内容を読み込む内容で置き換えます(統合はしません)。よろしいですか?',
       import_ok: '読み込みました',
-      import_skipped: '{n} 件を読み飛ばしました',
+      status_repaired: '{n} 件のプリセットを修正しました',
       import_failed_json: '読み込み失敗: JSON として解釈できません',
       import_failed_format: '読み込み失敗: s_timer のファイルの形式ではありません',
-      about_description: '時間を等分して音で知らせるタイマー。',
+      about_description: '時間を等分して、区切りごとに音で知らせるタイマー。',
       about_links: 'リンク',
       about_repo: 'GitHub リポジトリ',
       about_page: 'このページのソース',
       about_license: 'ライセンス',
       about_credits: 'クレジット',
       credit_icons: 'アイコン: Material Icons (Google) — Apache License 2.0',
+      credit_sounds: '音: sound1-1、sound2-1、sound3-1 は mixkit.co (Mixkit License)。ほかの 6 つは生成',
+      help: '使い方',
+      help_title: '等分タイマー',
+      close: '閉じる',
+      help_1: 'スタートを押すと、時間を等分した区切りごとに音で知らせます。',
+      help_2: '計時中は画面を点けたままにし、別のアプリに切り替えないでください。',
+      help_3: 'iPhone は消音スイッチ(マナーモード)を解除し、本体の音量を上げてください。',
+      help_4: 'プリセットは鉛筆のボタンで編集できます。音と音量はそこで試聴できます。',
+      field_theme: 'テーマ',
+      theme_auto: '自動(端末に合わせる)',
+      theme_light: 'ライト',
+      theme_dark: 'ダーク',
+      field_lang: '言語',
+      field_zoom: '拡大率(%)',
+      keep_awake: '終了後に画面を消さない時間(分)',
       confirm_clear: '保存した設定とデータをすべて消去します。よろしいですか?',
       ok: 'OK',
       cancel: 'キャンセル',
@@ -445,7 +496,6 @@ const Logic = (() => {
       section_timer: 'Timer',
       tab_data: 'Data',
       tab_about: 'About',
-      status_saved: 'Saved',
       segment_of: 'Part {i} / {n}',
       start: 'Start',
       stop: 'Stop',
@@ -481,16 +531,31 @@ const Logic = (() => {
       data_hint: 'Current settings and data (JSON). Edit it and press "Import from text" to apply. Imported parts replace the current ones.',
       confirm_import_replace: 'This replaces the current content with the imported content (no merging). Continue?',
       import_ok: 'Imported',
-      import_skipped: 'Skipped {n} invalid records',
+      status_repaired: 'Repaired {n} presets',
       import_failed_json: 'Import failed: not valid JSON',
       import_failed_format: 'Import failed: not an s_timer file',
-      about_description: 'A timer that splits a time span into equal parts and signals each with a sound.',
+      about_description: 'A timer that splits a time into equal parts and signals each part with a sound.',
       about_links: 'Links',
       about_repo: 'GitHub repository',
       about_page: 'Source of this page',
       about_license: 'License',
       about_credits: 'Credits',
       credit_icons: 'Icons: Material Icons (Google) — Apache License 2.0',
+      credit_sounds: 'Sounds: sound1-1, sound2-1 and sound3-1 from mixkit.co (Mixkit License); the other six are generated',
+      help: 'Help',
+      help_title: 'Equal-split timer',
+      close: 'Close',
+      help_1: 'Press Start and the timer signals each equal part of the time with a sound.',
+      help_2: 'Keep the screen on while it runs, and do not switch to another app.',
+      help_3: 'On iPhone, turn off the silent switch (silent mode) and raise the device volume.',
+      help_4: 'Edit a preset with the pencil button. You can preview the sounds and volume there.',
+      field_theme: 'Theme',
+      theme_auto: 'Auto (follow device)',
+      theme_light: 'Light',
+      theme_dark: 'Dark',
+      field_lang: 'Language',
+      field_zoom: 'Zoom (%)',
+      keep_awake: 'Keep screen on after the end (min)',
       confirm_clear: 'This deletes all saved settings and data. Continue?',
       ok: 'OK',
       cancel: 'Cancel',
@@ -757,7 +822,7 @@ const App = (() => {
   const REPO_URL = 'https://github.com/ytx/simplePages';
   const ABOUT = {
     page: 's_timer',
-    credits: ['credit_icons'],
+    credits: ['credit_icons', 'credit_sounds'],
   };
   const SCHEMA = { ...Logic.SCHEMA, lang: { ...Logic.SCHEMA.lang, default: Logic.detectLang(navigator.language) } };
   const IDLE_MS = 10000;
@@ -1383,6 +1448,7 @@ const App = (() => {
     $('#btn-edit').addEventListener('click', openEditSheet);
     $('#btn-start').addEventListener('click', () => { if (isRunning()) stopTimer(); else startTimer(); });
     $('#volume').addEventListener('input', (ev) => {
+      unlockAudio();
       savePreset(settings.preset - 1, { ...currentPreset(), volume: Number(ev.target.value) });
     });
   }
@@ -1545,10 +1611,17 @@ const App = (() => {
       return;
     }
     if (!(await dialog({ message: tr('confirm_import_replace'), danger: true })).ok) return;
+    if (isRunning()) stopTimer();
     if (result.settings) replaceSettings(result.settings);
     if (result.data) setData(result.data);
     refreshDataText();
-    setDataMessage('ok', tr('import_ok') + (result.skipped > 0 ? ' / ' + tr('import_skipped', { n: result.skipped }) : ''));
+    setDataMessage('ok', tr('import_ok'));
+    showRepaired(result.skipped);
+  }
+
+  // 修正したプリセットがあれば、ステータス帯で知らせる(決まった状態が変わるまで残る)。
+  function showRepaired(n) {
+    if (n > 0) setStatus('warn', () => tr('status_repaired', { n }));
   }
 
   // 置き換え: 現在の設定に重ねず、既定値に取り込み分だけを適用する。
@@ -1599,11 +1672,28 @@ const App = (() => {
     });
     $('#data-clear').addEventListener('click', async () => {
       if (!(await dialog({ message: tr('confirm_clear') })).ok) return;
+      if (isRunning()) stopTimer();
       storage.clear();
       try { localStorage.removeItem(DATA_KEY); } catch { /* ignore */ }
       location.href = location.pathname;
     });
     renderAbout();
+  }
+
+  // ---- 使い方 ----
+  const HELP_SEEN_KEY = `simplePages.${PAGE}.helpSeen`;
+  function bindHelp() {
+    const dlg = $('#help');
+    $('#btn-help').addEventListener('click', () => { if (!dlg.open) dlg.showModal(); });
+    $('#help-close').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('close', () => { try { localStorage.setItem(HELP_SEEN_KEY, '1'); } catch { /* ignore */ } });
+  }
+
+  // 初めて開いたときだけ自動で開く。
+  function openHelpOnce() {
+    let seen = true;
+    try { seen = !!localStorage.getItem(HELP_SEEN_KEY); } catch { /* 保存できなければ開かない */ }
+    if (!seen) $('#help').showModal();
   }
 
   function init() {
@@ -1613,12 +1703,13 @@ const App = (() => {
     bindTabs();
     bindTimer();
     bindDialogs();
+    bindHelp();
     const skippedOnLoad = loadData();
     applySettings();
     // 起動時に書き込めるか確かめて、状態ドットに反映する(設定は書かない)。
     storageOk = storage.probe();
     showStorageStatus();
-    if (skippedOnLoad > 0) setStatus('warn', () => tr('import_skipped', { n: skippedOnLoad }));
+    showRepaired(skippedOnLoad);
     const initialTab = new URLSearchParams(location.search).get('tab');
     switchTab(TABS.includes(initialTab) ? initialTab : 'timer');
     renderAll();
@@ -1634,6 +1725,7 @@ const App = (() => {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
     for (const ev of ['pointermove', 'pointerdown', 'touchstart', 'keydown']) document.addEventListener(ev, resetIdle, { passive: true });
     resetIdle();
+    openHelpOnce();
   }
 
   document.addEventListener('DOMContentLoaded', init);

@@ -22,6 +22,7 @@ test('no external resources and no innerHTML', () => {
 test('no emoji and no bold', () => {
   assert.doesNotMatch(src, /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
   assert.doesNotMatch(src, /font-weight:\s*(bold|[5-9]00)/);
+  assert.doesNotMatch(src, /<(b|strong)[\s>]/);
 });
 
 test('no font faces and no fonts directory', () => {
@@ -53,9 +54,9 @@ test('tab bar has exactly two tabs', () => {
   assert.match(src, /<symbol id="icon-timer"/);
 });
 
-test('toolbar has theme, zoom, lang and settings only', () => {
+test('toolbar has theme, zoom, lang, help and settings only', () => {
   const bar = src.match(/<header id="toolbar">([\s\S]*?)<\/header>/)[1];
-  assert.deepEqual([...bar.matchAll(/id="(btn-[\w-]+)"/g)].map((m) => m[1]), ['btn-theme', 'btn-zoom-out', 'btn-zoom-in', 'btn-lang', 'btn-settings']);
+  assert.deepEqual([...bar.matchAll(/id="(btn-[\w-]+)"/g)].map((m) => m[1]), ['btn-theme', 'btn-zoom-out', 'btn-zoom-in', 'btn-lang', 'btn-help', 'btn-settings']);
   assert.doesNotMatch(src, /btn-fullscreen|requestFullscreen/);
 });
 
@@ -166,4 +167,36 @@ test('edit sheet is blocked while a start is pending, and the audio session is s
   assert.match(src, /function openEditSheet\(\) \{\s*if \(isRunning\(\) \|\| starting\) return;/);
   assert.match(src, /\$\('#btn-edit'\)\.disabled = isRunning\(\) \|\| starting;/);
   assert.match(src, /setAudioSession\(\);\s*try \{\s*audioCtx = new Ctor\(\)/);
+});
+
+test('help button and dialog, first-open flag', () => {
+  assert.match(src, /id="btn-help"/); assert.match(src, /<dialog id="help"/);
+  assert.match(ui[1], /HELP_SEEN_KEY = `simplePages\.\$\{PAGE\}\.helpSeen`/);
+  for (let i = 1; i <= 4; i++) assert.match(src, new RegExp(`data-i18n="help_${i}"`));
+});
+test('keepAwake setting lives in the timer section', () => {
+  const sec = src.slice(src.indexOf('data-section="timer"'), src.indexOf('data-section="data"'));
+  assert.match(sec, /data-setting="keepAwake"/);
+});
+test('display section binds theme, lang and zoom', () => {
+  const sec = src.slice(src.indexOf('data-section="display"'), src.indexOf('data-section="timer"'));
+  for (const k of ['theme', 'lang', 'zoom']) assert.match(sec, new RegExp(`data-setting="${k}"`));
+});
+test('about credits name the sounds', () => {
+  assert.match(src, /Mixkit/);
+});
+test('the repaired notice replaces import_skipped, and status_saved is gone', () => {
+  assert.doesNotMatch(src, /import_skipped|status_saved/);
+  assert.equal(Logic.I18N.ja.status_repaired, '{n} 件のプリセットを修正しました');
+  assert.equal(Logic.I18N.en.status_repaired, 'Repaired {n} presets');
+});
+test('unreferenced midsleep leftovers are gone, dark accent is teal', () => {
+  for (const id of ['icon-add', 'icon-copy', 'icon-chevron-left', 'icon-chevron-right']) assert.doesNotMatch(src, new RegExp(id));
+  assert.doesNotMatch(src, /seg-row|seg-group|8c9bf5/);
+  assert.equal((src.match(/--accent: #5eead4;/g) || []).length, 2);
+  for (const m of src.matchAll(/<symbol id="(icon-[\w-]+)"/g)) assert.ok(src.includes(`#${m[1]}`), m[1]);
+});
+test('the volume slider unlocks audio and the elapsed size is capped by the width', () => {
+  assert.match(ui[1], /\$\('#volume'\)\.addEventListener\('input', \(ev\) => \{\s*unlockAudio\(\);/);
+  assert.match(src, /--fs-elapsed: min\(.*20vw\);/);
 });
