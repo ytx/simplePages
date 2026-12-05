@@ -64,3 +64,16 @@ test('IDLE is frozen so it cannot be mutated by accident', () => {
   assert.ok(Object.isFrozen(Logic.IDLE));
   assert.deepEqual(Logic.IDLE, { phase: 'idle' });
 });
+
+test('statusFor precedence', () => {
+  const base = { running: false, wakeFailed: false, storageOk: true, endedAt: null };
+  const f = (o) => Logic.statusFor({ ...base, ...o });
+  assert.deepEqual(f({ running: true, wakeFailed: true, storageOk: false }), { state: 'warn', key: 'status_no_wakelock' });
+  assert.deepEqual(f({ storageOk: false }), { state: 'warn', key: 'status_storage_unavailable' });
+  assert.deepEqual(f({ running: true, storageOk: false }), { state: 'warn', key: 'status_storage_unavailable' });
+  assert.deepEqual(f({ running: true }), { state: 'ok', key: 'status_running' });
+  assert.deepEqual(f({ endedAt: 1 }), { state: 'ok', key: 'status_ended' });
+  assert.deepEqual(f({}), { state: 'ok', key: 'status_idle' });
+  assert.deepEqual(f({ wakeFailed: true, endedAt: 1 }), { state: 'ok', key: 'status_ended' });
+  assert.deepEqual(f({ wakeFailed: true }), { state: 'ok', key: 'status_idle' });
+});

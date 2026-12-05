@@ -658,6 +658,15 @@ const Logic = (() => {
     return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
   }
 
+  // ステータス帯の状態(ドットの状態名と i18n キー)。先に当てはまったものを採る。
+  function statusFor({ running, wakeFailed, storageOk, endedAt }) {
+    if (running && wakeFailed) return { state: 'warn', key: 'status_no_wakelock' };
+    if (!storageOk) return { state: 'warn', key: 'status_storage_unavailable' };
+    if (running) return { state: 'ok', key: 'status_running' };
+    if (endedAt !== null) return { state: 'ok', key: 'status_ended' };
+    return { state: 'ok', key: 'status_idle' };
+  }
+
   function soundFor(p, kind) {
     return { start: p.start, warn: p.warnSound, split: p.split, end: p.end }[kind];
   }
@@ -709,7 +718,7 @@ const Logic = (() => {
     return out;
   }
 
-  return { DEFAULT_PRESETS, IDLE, LATE_MS, buildSchedule, start, stop, advance, isLate, keepAwakeUntil, elapsedMs, segmentAt, formatElapsed, soundFor, gainFor, normalizePreset, segmentSeconds, repairedCount, validatePreset, presetName, presetSummary, soundLabel, VERSION, DATA_VERSION, SCHEMA, SOUND_FILES, SOUND_KEYS, fixupSettings, normalizeData, coerce, resolveSettings, migrateStored, I18N, t, detectLang, effectiveTheme, stepZoom, toggleTheme, toggleLang, parseImportAll };
+  return { DEFAULT_PRESETS, IDLE, LATE_MS, buildSchedule, start, stop, advance, isLate, keepAwakeUntil, elapsedMs, segmentAt, formatElapsed, statusFor, soundFor, gainFor, normalizePreset, segmentSeconds, repairedCount, validatePreset, presetName, presetSummary, soundLabel, VERSION, DATA_VERSION, SCHEMA, SOUND_FILES, SOUND_KEYS, fixupSettings, normalizeData, coerce, resolveSettings, migrateStored, I18N, t, detectLang, effectiveTheme, stepZoom, toggleTheme, toggleLang, parseImportAll };
 })();
 </script>
 <script id="app-ui">
@@ -747,6 +756,7 @@ const App = (() => {
   let wakePending = false;
   let wakeFailed = false;
   let progressKey = '';
+  let timerStatusSig = '';
   const tr = (key, params) => Logic.t(settings.lang, key, params);
 
   const $ = (sel) => document.querySelector(sel);
@@ -787,19 +797,17 @@ const App = (() => {
     showStorageStatus();
   }
 
-  function showStorageStatus() {
-    if (storageOk) showTimerStatus();
-    else setStatus('warn', () => tr('status_storage_unavailable'));
-  }
+  function showStorageStatus() { showTimerStatus(); }
 
-  // 計時の状態に応じたステータス。保存の成否は showStorageStatus が先に見る。
+  // 計時と保存のステータスを決める唯一の場所。決まった状態が前回と同じなら触らず、
+  // 起動時の読み飛ばし通知などを定期処理で消さない。
   function showTimerStatus() {
-    if (wakeFailed && wantAwake()) setStatus('warn', () => tr('status_no_wakelock'));
-    else if (isRunning()) setStatus('ok', () => tr('status_running'));
-    else if (endedAt !== null) {
-      const at = endedAt;
-      setStatus('ok', () => tr('status_ended', { time: formatHm(at) }));
-    } else setStatus('ok', () => tr('status_idle'));
+    const { state, key } = Logic.statusFor({ running: isRunning(), wakeFailed, storageOk, endedAt });
+    const sig = `${state}/${key}/${key === 'status_ended' ? endedAt : ''}`;
+    if (sig === timerStatusSig) return;
+    timerStatusSig = sig;
+    const at = endedAt;
+    setStatus(state, () => tr(key, key === 'status_ended' ? { time: formatHm(at) } : undefined));
   }
 
   function formatHm(ms) {
