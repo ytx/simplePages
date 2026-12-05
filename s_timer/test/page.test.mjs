@@ -198,5 +198,5 @@ test('unreferenced midsleep leftovers are gone, dark accent is teal', () => {
 });
 test('the volume slider unlocks audio and the elapsed size is capped by the width', () => {
   assert.match(ui[1], /\$\('#volume'\)\.addEventListener\('input', \(ev\) => \{\s*unlockAudio\(\);/);
-  assert.match(src, /--fs-elapsed: min\(.*20vw\);/);
+  assert.match(src, /--fs-elapsed: min\(.*26vw\);/);
 });
