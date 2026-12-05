@@ -353,6 +353,23 @@ const Logic = (() => {
       ok: 'OK',
       cancel: 'キャンセル',
       save: '保存',
+      err_minutes: '時間は 1〜180 の整数(分)で入力してください',
+      err_divisions: '分割数は 1〜12 の整数で入力してください',
+      err_warn_range: '予告は 0〜600 の整数(秒)で入力してください',
+      err_warn_segment: '予告は 1 区間の長さより短くしてください',
+      err_name: '名前は 20 文字以内にしてください',
+      preset_name_split: '{m}分 {d}分割',
+      preset_name_single: '{m}分',
+      sum_minutes: '{m}分',
+      sum_split: '{d}分割',
+      sum_no_split: '分割なし',
+      sum_warn: '予告{s}秒',
+      sum_no_warn: '予告なし',
+      sum_join: '{a} ・ {b} ・ {c}',
+      sound_none: 'なし',
+      sound_kind1: '予鈴 {n}',
+      sound_kind2: '終了 {n}',
+      sound_kind3: '経過 {n}',
     },
     en: {
       page_title: 'Equal-split timer',
@@ -393,6 +410,23 @@ const Logic = (() => {
       ok: 'OK',
       cancel: 'Cancel',
       save: 'Save',
+      err_minutes: 'Enter minutes as an integer from 1 to 180',
+      err_divisions: 'Enter parts as an integer from 1 to 12',
+      err_warn_range: 'Enter the warning as an integer from 0 to 600 seconds',
+      err_warn_segment: 'The warning must be shorter than one part',
+      err_name: 'The name must be 20 characters or fewer',
+      preset_name_split: '{m} min ÷{d}',
+      preset_name_single: '{m} min',
+      sum_minutes: '{m} min',
+      sum_split: '÷{d}',
+      sum_no_split: 'no split',
+      sum_warn: 'warn {s} s',
+      sum_no_warn: 'no warning',
+      sum_join: '{a} · {b} · {c}',
+      sound_none: 'None',
+      sound_kind1: 'Warning {n}',
+      sound_kind2: 'End {n}',
+      sound_kind3: 'Tick {n}',
     },
   };
 
@@ -434,12 +468,92 @@ const Logic = (() => {
 
   const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-  // Task 2 で等分タイマーのデータ形式へ書き換える。
-  function normalizeData(raw) {
-    return { version: 1, presets: [] };
+  // 音源。キー(sound1-1 …)から音声ファイルへの相対パス。src にはこの表の値だけを渡す。
+  const SOUND_FILES = {
+    'sound1-1': 'audio/sound1-1.wav', 'sound1-2': 'audio/sound1-2.wav', 'sound1-3': 'audio/sound1-3.wav',
+    'sound2-1': 'audio/sound2-1.wav', 'sound2-2': 'audio/sound2-2.wav', 'sound2-3': 'audio/sound2-3.wav',
+    'sound3-1': 'audio/sound3-1.wav', 'sound3-2': 'audio/sound3-2.wav', 'sound3-3': 'audio/sound3-3.wav',
+  };
+  const SOUND_KEYS = ['none', ...Object.keys(SOUND_FILES)];
+
+  // ---- プリセット ----
+  const PRESET_COUNT = 3;
+  const NAME_MAX = 20;
+  const LIMITS = { minutes: [1, 180], divisions: [1, 12], warn: [0, 600], volume: [0, 200] };
+  const PRESET_SOUND_FIELDS = ['start', 'warnSound', 'split', 'end'];
+  const PRESET_FIELDS = ['name', 'minutes', 'divisions', 'warn', ...PRESET_SOUND_FIELDS, 'volume'];
+
+  const DEFAULT_PRESETS = [
+    { name: '', minutes: 10, divisions: 2, warn: 30, start: 'sound3-2', warnSound: 'sound1-1', split: 'sound3-1', end: 'sound2-1', volume: 100 },
+    { name: '', minutes: 10, divisions: 1, warn: 30, start: 'sound3-2', warnSound: 'sound1-1', split: 'sound3-1', end: 'sound2-1', volume: 100 },
+    { name: '', minutes: 6, divisions: 3, warn: 15, start: 'sound3-2', warnSound: 'sound1-1', split: 'sound3-1', end: 'sound2-1', volume: 100 },
+  ];
+
+  // 1 区間の秒数。分割点は整数秒に丸めるため、端数は切り捨てる。
+  function segmentSeconds(p) {
+    return Math.floor(p.minutes * 60 / p.divisions);
   }
-  function invalidCount(raw) {
-    return 0;
+
+  function normalizePreset(raw, fallback) {
+    const src = isObj(raw) ? raw : {};
+    const out = {};
+    out.name = typeof src.name === 'string' ? src.name.trim().slice(0, NAME_MAX) : fallback.name;
+    for (const k of ['minutes', 'divisions', 'warn', 'volume']) {
+      const [lo, hi] = LIMITS[k];
+      out[k] = Number.isInteger(src[k]) ? Math.min(hi, Math.max(lo, src[k])) : fallback[k];
+    }
+    for (const k of PRESET_SOUND_FIELDS) out[k] = SOUND_KEYS.includes(src[k]) ? src[k] : fallback[k];
+    if (out.warn >= segmentSeconds(out)) out.warn = 0;
+    return { name: out.name, minutes: out.minutes, divisions: out.divisions, warn: out.warn, start: out.start, warnSound: out.warnSound, split: out.split, end: out.end, volume: out.volume };
+  }
+
+  function normalizeData(raw) {
+    const list = isObj(raw) && Array.isArray(raw.presets) ? raw.presets : [];
+    const presets = [];
+    for (let i = 0; i < PRESET_COUNT; i++) presets.push(normalizePreset(list[i], DEFAULT_PRESETS[i]));
+    return { version: 1, presets };
+  }
+
+  // raw.presets[0..2] のうち、存在するのに正規化で変わったものの数。初回(raw が無い)は 0。
+  function repairedCount(raw) {
+    if (!isObj(raw) || !Array.isArray(raw.presets)) return 0;
+    let n = 0;
+    for (let i = 0; i < PRESET_COUNT; i++) {
+      const r = raw.presets[i];
+      if (r === undefined) continue;
+      const norm = normalizePreset(r, DEFAULT_PRESETS[i]);
+      if (!isObj(r) || PRESET_FIELDS.some((k) => r[k] !== norm[k])) n++;
+    }
+    return n;
+  }
+
+  // 入力欄の値(数値。NaN や非整数もありうる)を検証し、最初に失敗した項目の i18n キーを返す。
+  function validatePreset(p) {
+    const inRange = (k) => Number.isInteger(p[k]) && p[k] >= LIMITS[k][0] && p[k] <= LIMITS[k][1];
+    if (!inRange('minutes')) return 'err_minutes';
+    if (!inRange('divisions')) return 'err_divisions';
+    if (!inRange('warn')) return 'err_warn_range';
+    if (p.warn >= segmentSeconds(p)) return 'err_warn_segment';
+    if (typeof p.name === 'string' && p.name.trim().length > NAME_MAX) return 'err_name';
+    return null;
+  }
+
+  function presetName(p, lang) {
+    if (p.name) return p.name;
+    return t(lang, p.divisions > 1 ? 'preset_name_split' : 'preset_name_single', { m: p.minutes, d: p.divisions });
+  }
+
+  function presetSummary(p, lang) {
+    const split = p.divisions > 1 ? t(lang, 'sum_split', { d: p.divisions }) : t(lang, 'sum_no_split');
+    const warn = p.warn > 0 ? t(lang, 'sum_warn', { s: p.warn }) : t(lang, 'sum_no_warn');
+    return t(lang, 'sum_join', { a: t(lang, 'sum_minutes', { m: p.minutes }), b: split, c: warn });
+  }
+
+  function soundLabel(key, lang) {
+    const m = /^sound([123])-(\d)$/.exec(key);
+    if (!m) return t(lang, 'sound_none');
+    const kind = { 1: 'sound_kind1', 2: 'sound_kind2', 3: 'sound_kind3' }[m[1]];
+    return t(lang, kind, { n: m[2] });
   }
 
   // 設定とデータの両方、またはどちらかを受け付けるインポート解析。DOM に触らない。
@@ -462,20 +576,12 @@ const Logic = (() => {
     if (hasData) {
       if (Number.isInteger(raw.data.version) && raw.data.version > dataVersion) return fail('unrecognized_format');
       out.data = normalizeData(raw.data);
-      out.skipped = invalidCount(raw.data);
+      out.skipped = repairedCount(raw.data);
     }
     return out;
   }
 
-  // 音源。キー(sound1-1 …)から音声ファイルへの相対パス。src にはこの表の値だけを渡す。
-  const SOUND_FILES = {
-    'sound1-1': 'audio/sound1-1.wav', 'sound1-2': 'audio/sound1-2.wav', 'sound1-3': 'audio/sound1-3.wav',
-    'sound2-1': 'audio/sound2-1.wav', 'sound2-2': 'audio/sound2-2.wav', 'sound2-3': 'audio/sound2-3.wav',
-    'sound3-1': 'audio/sound3-1.wav', 'sound3-2': 'audio/sound3-2.wav', 'sound3-3': 'audio/sound3-3.wav',
-  };
-  const SOUND_KEYS = ['none', ...Object.keys(SOUND_FILES)];
-
-  return { invalidCount, VERSION, DATA_VERSION, SCHEMA, SOUND_FILES, SOUND_KEYS, fixupSettings, normalizeData, coerce, resolveSettings, migrateStored, I18N, t, detectLang, effectiveTheme, stepZoom, toggleTheme, toggleLang, parseImportAll };
+  return { DEFAULT_PRESETS, normalizePreset, segmentSeconds, repairedCount, validatePreset, presetName, presetSummary, soundLabel, VERSION, DATA_VERSION, SCHEMA, SOUND_FILES, SOUND_KEYS, fixupSettings, normalizeData, coerce, resolveSettings, migrateStored, I18N, t, detectLang, effectiveTheme, stepZoom, toggleTheme, toggleLang, parseImportAll };
 })();
 </script>
 <script id="app-ui">
@@ -730,7 +836,7 @@ const App = (() => {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(DATA_KEY)); } catch { raw = null; }
     data = Logic.normalizeData(raw);
-    return Logic.invalidCount(raw);
+    return Logic.repairedCount(raw);
   }
 
   function saveData() {
